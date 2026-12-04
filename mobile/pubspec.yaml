@@ -1,0 +1,23 @@
+name: sideeffect_tracker
+description: "SideEffect Tracker - mobile app (Student 3: Mobile app developer and tester)"
+publish_to: 'none'
+version: 0.3.0+3
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Material widgets (Flutter's official replacement for flutter/material.dart)
+  material_ui: ^1.1.0
+  # Stores medicines and diary notes on the phone (Weeks 2-3, no backend yet)
+  shared_preferences: ^2.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
