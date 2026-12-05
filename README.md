@@ -6,18 +6,12 @@ Users save the medicines they are taking and write short daily diary notes (e.g.
 
 ---
 
-## App Flow
-
-(docs/app-flow.png)
-
----
-
 ## Team & Roles
 
 | Role | Team Member | Main Responsibilities |
 | :--- | :--- | :--- |
 | **Student 1: Backend Developer (Group Leader)** | Onur Ak (`231701041`) | SIDER dataset processing, SQLite database design, openFDA API integration, REST API (Flask/FastAPI), unit tests |
-| **Student 2: Symptom Detection (LLM / NLP)** | `` (``) | Symptom extraction from diary notes (dictionary baseline & Google Gemini API), `rapidfuzz` term matching, precision/recall evaluation |
+| **Student 2: Symptom Detection (LLM / NLP)** | Recep Eren Özeren (`231701091`) | Symptom extraction from diary notes (dictionary baseline & Google Gemini API), `rapidfuzz` term matching, precision/recall evaluation |
 | **Student 3: Mobile Developer & Tester** | `` (``) | Flutter app (Medicine List, Daily Diary, Side-Effect Report), alert rules (*common vs. rare*, *"see a doctor"*), usability testing |
 
 ---
@@ -38,5 +32,9 @@ SideEffect-Tracker/
 ├── backend/       # SQLite database scripts, SIDER loader, REST API
 ├── llm/           # Symptom detection module, prompts, evaluation test set
 ├── mobile/        # Flutter application source code
-├── docs/          # App flow diagram, SIDER notes, reports
+├── docs/          # SIDER notes and reports
 └── README.md
+
+## Student 2 Deliverables
+
+[Weekly tasks, demo screenshots and observed results](llm/README.md).

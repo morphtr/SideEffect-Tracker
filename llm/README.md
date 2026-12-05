@@ -1,15 +1,39 @@
-# Student 2 · Gemini symptom extraction
+# SideEffect Tracker — Student 2
 
-With `GEMINI_API_KEY` set in the current shell, run:
+**Recep Eren Özeren (`231701091`)** · Symptom Detection (LLM / NLP)
+
+## Weekly Deliverables
+
+| Week | Task | Demo evidence |
+|---|---|---|
+| 1 | Send one sentence from Python to Gemini and print the response. | [Gemini connection demo](#week-1-demo) |
+| 2 | Extract symptoms as a JSON list from ten synthetic diary notes. | [JSON extraction demo](#week-2-demo) |
+| 3 | Match extracted symptoms to the backend team's SIDER terminology with RapidFuzz. | Pending implementation and verification. |
+
+## Tech Stack
+
+Python 3.13, Google Gen AI SDK and Gemini Interactions API (`gemini-3.5-flash-lite`).
+
+## Run the Demos
+
+From the repository root, with `GEMINI_API_KEY` set in the current shell:
 
 ```powershell
-uv run --no-project --python 3.13 --with google-genai python gemini_demo.py 1
-uv run --no-project --python 3.13 --with google-genai python gemini_demo.py 2
+uv run --no-project --python 3.13 --with google-genai python llm/gemini_demo.py 1
+uv run --no-project --python 3.13 --with google-genai python llm/gemini_demo.py 2
 ```
 
-## Observed results
+## Week 1 Demo
 
-Model: `gemini-3.5-flash-lite` via the Gemini Interactions API. Week 1 returned `Dizzy`.
+![Week 1 recorded Gemini output](demo/week-1.png)
+
+## Week 2 Demo
+
+![Week 2 recorded JSON extraction output](demo/week-2.png)
+
+The images render the recorded terminal outputs as readable transcripts.
+
+## Observed Results
 
 | Diary note | Expected JSON | Observed Gemini JSON |
 |---|---|---|
