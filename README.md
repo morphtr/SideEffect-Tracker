@@ -18,7 +18,7 @@ Users save the medicines they are taking and write short daily diary notes (e.g.
 | :--- | :--- | :--- |
 | **Student 1: Backend Developer (Group Leader)** | Onur Ak (`231701041`) | SIDER dataset processing, SQLite database design, openFDA API integration, REST API (Flask/FastAPI), unit tests |
 | **Student 2: Symptom Detection (LLM / NLP)** | Recep Eren Özeren (`231701091`) | Symptom extraction from diary notes (dictionary baseline & Google Gemini API), `rapidfuzz` term matching, precision/recall evaluation |
-| **Student 3: Mobile Developer & Tester** | `` (``) | Flutter app (Medicine List, Daily Diary, Side-Effect Report), alert rules (*common vs. rare*, *"see a doctor"*), usability testing |
+| **Student 3: Mobile Developer & Tester** | `Mustafa Koçum` (`221701258`) | Flutter app (Medicine List, Daily Diary, Side-Effect Report), alert rules (*common vs. rare*, *"see a doctor"*), usability testing |
 
 ---
 
