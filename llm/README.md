@@ -35,11 +35,16 @@ The images render the recorded terminal outputs as readable transcripts.
 
 ## Week 3 Demo
 
-Use Student 1's published JSON export. From the repository root in PowerShell:
+Fetch Student 1's published JSON export without checking out that branch. From the repository root in PowerShell:
 
 ```powershell
-$terms = Join-Path $env:TEMP 'sideeffect-tracker-terms-fd6c141.json'
-git show fd6c141:backend/side_effect_terms.json | Set-Content -Encoding utf8 $terms
+git fetch origin refs/heads/student1/backend-weeks-1-3
+if ($LASTEXITCODE -ne 0) { throw 'Could not fetch the Student 1 branch.' }
+
+$terms = Join-Path $env:TEMP 'sideeffect-tracker-terms.json'
+$termJson = git -c i18n.logOutputEncoding=UTF-8 show FETCH_HEAD:backend/side_effect_terms.json
+if ($LASTEXITCODE -ne 0) { throw 'Could not read the SIDER term export.' }
+$termJson | Set-Content -Encoding utf8 -LiteralPath $terms
 uv run --no-project --python 3.13 --with rapidfuzz python llm/sider_match.py $terms --symptoms dizziness dizzines 'itchy skin' rash 'xyzq'
 uv run --no-project --python 3.13 --with rapidfuzz --with google-genai python llm/sider_match.py $terms --note 'I feel dizzy today.'
 ```

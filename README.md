@@ -34,6 +34,7 @@ SideEffect-Tracker/
 ├── mobile/        # Flutter application source code
 ├── docs/          # SIDER notes and reports
 └── README.md
+```
 
 ## Student 2 Deliverables
 
