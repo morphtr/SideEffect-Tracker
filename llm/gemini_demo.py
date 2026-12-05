@@ -27,6 +27,20 @@ NOTES = [
 ]
 
 
+def extract_symptoms(client, note):
+    result = client.interactions.create(
+        model=MODEL,
+        input=f"{PROMPT}\n\nDiary note: {note}",
+        response_format={
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": {"type": "array", "items": {"type": "string"}},
+        },
+    )
+    actual = json.loads(result.output_text)
+    return actual, result.output_text
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("week", choices=["1", "2"])
@@ -42,19 +56,10 @@ def main():
         return
 
     for index, (note, expected) in enumerate(NOTES, start=1):
-        result = client.interactions.create(
-            model=MODEL,
-            input=f"{PROMPT}\n\nDiary note: {note}",
-            response_format={
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": {"type": "array", "items": {"type": "string"}},
-            },
-        )
-        actual = json.loads(result.output_text)
+        actual, raw_output = extract_symptoms(client, note)
         status = "PASS" if sorted(actual) == sorted(expected) else "REVIEW"
         print(f"{index:02d} {status} | {note}", flush=True)
-        print(f"   Expected: {json.dumps(expected)} | Gemini: {result.output_text}", flush=True)
+        print(f"   Expected: {json.dumps(expected)} | Gemini: {raw_output}", flush=True)
 
 
 if __name__ == "__main__":

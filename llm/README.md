@@ -8,7 +8,7 @@
 |---|---|---|
 | 1 | Send one sentence from Python to Gemini and print the response. | [Gemini connection demo](#week-1-demo) |
 | 2 | Extract symptoms as a JSON list from ten synthetic diary notes. | [JSON extraction demo](#week-2-demo) |
-| 3 | Match extracted symptoms to the backend team's SIDER terminology with RapidFuzz. | Pending implementation and verification. |
+| 3 | Match extracted symptoms to the backend team's SIDER terminology with RapidFuzz. | [RapidFuzz matching demo](#week-3-demo). |
 
 ## Tech Stack
 
@@ -32,6 +32,30 @@ uv run --no-project --python 3.13 --with google-genai python llm/gemini_demo.py 
 ![Week 2 recorded JSON extraction output](demo/week-2.png)
 
 The images render the recorded terminal outputs as readable transcripts.
+
+## Week 3 Demo
+
+Use Student 1's published JSON export. From the repository root in PowerShell:
+
+```powershell
+$terms = Join-Path $env:TEMP 'sideeffect-tracker-terms-fd6c141.json'
+git show fd6c141:backend/side_effect_terms.json | Set-Content -Encoding utf8 $terms
+uv run --no-project --python 3.13 --with rapidfuzz python llm/sider_match.py $terms --symptoms dizziness dizzines 'itchy skin' rash 'xyzq'
+uv run --no-project --python 3.13 --with rapidfuzz --with google-genai python llm/sider_match.py $terms --note 'I feel dizzy today.'
+```
+
+The first command that runs Python uses extracted symptoms directly and needs no API key. The second runs the full Gemini-to-SIDER flow using the key already in the shell.
+
+| Input | Expected term | Expected method |
+|---|---|---|
+| `dizziness` | `Dizziness` | Exact |
+| `dizzines` | `Dizziness` | RapidFuzz |
+| `itchy skin` | `Pruritus` | Explicit alias |
+| `rash` | `Rash` | Exact |
+| `xyzq` | No match | Unmatched |
+
+Exact matches take precedence over aliases. RapidFuzz compares the remaining inputs using a minimum score of 88 and leaves ties unmatched. That cutoff is a demo setting.
+
 
 ## Observed Results
 
