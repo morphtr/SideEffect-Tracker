@@ -46,7 +46,9 @@ uv run --no-project --python 3.13 --with rapidfuzz --with google-genai python ll
 
 The first command that runs Python uses extracted symptoms directly and needs no API key. The second runs the full Gemini-to-SIDER flow using the key already in the shell.
 
-| Input | Expected term | Expected method |
+![Week 3 recorded live and local matching outputs](demo/week-3.png)
+
+| Input | Observed term | Observed method |
 |---|---|---|
 | `dizziness` | `Dizziness` | Exact |
 | `dizzines` | `Dizziness` | RapidFuzz |
