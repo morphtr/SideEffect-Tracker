@@ -3,3 +3,6 @@ uvicorn
 requests
 pytest
 httpx
+google-genai
+rapidfuzz
+python-dotenv

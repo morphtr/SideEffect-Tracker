@@ -8,6 +8,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from llm.gemini_demo import ExtractionError
 
 client = TestClient(app)
 
@@ -18,6 +19,7 @@ def test_root_endpoint():
     body = response.json()
     assert "message" in body
     assert body["docs_url"] == "/docs"
+    assert "POST /analyze-note" in body["endpoints"]
 
 
 def test_search_drugs():
@@ -91,3 +93,50 @@ def test_check_side_effects_matches_and_unmatched():
 def test_check_side_effects_validation_error():
     response = client.post("/check-side-effects", json={"medicines": [], "symptoms": []})
     assert response.status_code == 422
+
+
+def test_analyze_note_full_flow():
+    payload = {
+        "medicines": ["ibuprofen"],
+        "note": "I felt dizzy after lunch and my skin was itchy.",
+    }
+    with (
+        patch("backend.main.extract_symptoms", return_value=["dizziness", "itchy skin"]),
+        patch("backend.main.get_adverse_event_count", return_value=9108),
+    ):
+        response = client.post("/analyze-note", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["extracted_symptoms"] == ["dizziness", "itchy skin"]
+    mapped_terms = {item["term"] for item in body["symptom_mappings"]}
+    assert "Dizziness" in mapped_terms
+    assert "Pruritus" in mapped_terms
+    assert body["matched_count"] > 0
+    assert body["matches"][0]["openfda_reports"] == 9108
+
+
+def test_analyze_note_no_symptoms():
+    payload = {
+        "medicines": ["aspirin"],
+        "note": "I took my tablet after breakfast and felt completely fine.",
+    }
+    with patch("backend.main.extract_symptoms", return_value=[]):
+        response = client.post("/analyze-note", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["extracted_symptoms"] == []
+    assert body["matched_count"] == 0
+    assert body["matches"] == []
+
+
+def test_analyze_note_extraction_error():
+    payload = {
+        "medicines": ["aspirin"],
+        "note": "I have a bad headache.",
+    }
+    with patch("backend.main.extract_symptoms", side_effect=ExtractionError("API timeout")):
+        response = client.post("/analyze-note", json=payload)
+
+    assert response.status_code == 502

@@ -3,9 +3,23 @@ SideEffect Tracker REST API (FastAPI)
 Author: Onur Ak (231701041)
 """
 
+import sys
+from pathlib import Path
+
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT_DIR / ".env")
+except ImportError:
+    pass
 
 try:
     from backend.db_helper import (
@@ -24,13 +38,17 @@ except ImportError:
     )
     from openfda_helper import get_adverse_event_count
 
+from llm.gemini_demo import ExtractionError, extract_symptoms
+from llm.sider_match import match_symptoms
+
 app = FastAPI(
     title="SideEffect Tracker API",
     description=(
-        "REST API for looking up known drug side effects from SIDER 4.1 "
-        "and real-world adverse-event counts from openFDA."
+        "REST API for looking up known drug side effects from SIDER 4.1, "
+        "extracting symptoms from daily diary notes with Gemini + RapidFuzz, "
+        "and fetching real-world adverse-event counts from openFDA."
     ),
-    version="1.1.0",
+    version="1.2.0",
 )
 
 app.add_middleware(
@@ -64,6 +82,27 @@ class SideEffectCheckRequest(BaseModel):
     }
 
 
+class AnalyzeNoteRequest(BaseModel):
+    medicines: list[str] = Field(
+        ...,
+        min_length=1,
+        description="List of medicines the user is taking.",
+    )
+    note: str = Field(
+        ...,
+        description="Free-text daily diary note written by the user.",
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "medicines": ["ibuprofen", "aspirin"],
+                "note": "I felt dizzy after lunch and my skin was itchy.",
+            }
+        }
+    }
+
+
 @app.get("/")
 def root():
     return {
@@ -74,6 +113,7 @@ def root():
             "GET /drugs/{drug_name}/side-effects",
             "GET /side-effects/terms",
             "POST /check-side-effects",
+            "POST /analyze-note",
         ],
     }
 
@@ -152,4 +192,77 @@ def check_side_effects(payload: SideEffectCheckRequest):
         "matched_count": len(result["matches"]),
         "matches": result["matches"],
         "unmatched_symptoms": result["unmatched_symptoms"],
+    }
+
+
+@app.post("/analyze-note")
+def analyze_diary_note(payload: AnalyzeNoteRequest):
+    """
+    End-to-end endpoint: extracts symptoms from a free-text diary note (Gemini),
+    maps them to standardized MedDRA terms (RapidFuzz + aliases), and checks
+    them against the user's medicines (SIDER 4.1 + openFDA).
+    """
+    try:
+        extracted_symptoms = extract_symptoms(payload.note)
+    except ExtractionError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Symptom extraction failed: {exc}",
+        ) from exc
+
+    # Skip DB and openFDA calls when no symptoms are detected
+    if not extracted_symptoms:
+        return {
+            "note": payload.note,
+            "extracted_symptoms": [],
+            "symptom_mappings": [],
+            "medicines_checked": [],
+            "matched_count": 0,
+            "matches": [],
+            "unmatched_symptoms": [],
+        }
+
+    meddra_terms = get_all_side_effect_terms()
+    symptom_mappings = match_symptoms(extracted_symptoms, meddra_terms)
+
+    standardized_terms = list(
+        dict.fromkeys(
+            item["term"] for item in symptom_mappings if item["term"] is not None
+        )
+    )
+    unmapped_symptoms = [
+        item["symptom"] for item in symptom_mappings if item["term"] is None
+    ]
+
+    if not standardized_terms:
+        return {
+            "note": payload.note,
+            "extracted_symptoms": extracted_symptoms,
+            "symptom_mappings": symptom_mappings,
+            "medicines_checked": [],
+            "matched_count": 0,
+            "matches": [],
+            "unmatched_symptoms": unmapped_symptoms,
+        }
+
+    result = match_symptoms_for_medicines(payload.medicines, standardized_terms)
+
+    for match in result["matches"]:
+        match["openfda_reports"] = get_adverse_event_count(
+            match["medicine"],
+            match["side_effect"],
+        )
+
+    unmatched_all = list(
+        dict.fromkeys(unmapped_symptoms + result["unmatched_symptoms"])
+    )
+
+    return {
+        "note": payload.note,
+        "extracted_symptoms": extracted_symptoms,
+        "symptom_mappings": symptom_mappings,
+        "medicines_checked": result["medicines_checked"],
+        "matched_count": len(result["matches"]),
+        "matches": result["matches"],
+        "unmatched_symptoms": unmatched_all,
     }
