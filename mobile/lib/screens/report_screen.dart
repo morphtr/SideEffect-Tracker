@@ -34,7 +34,7 @@ class ReportScreen extends StatelessWidget {
         children: [
           const Chip(
             avatar: Icon(Icons.science_outlined, size: 18),
-            label: Text('Example data (not from the backend yet)'),
+            label: Text('Example data (no backend yet)'),
           ),
           const SizedBox(height: 8),
           SummaryBanner(symptoms: symptoms),

@@ -18,7 +18,15 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _currentIndex = 0;
+  int _currentIndex = _startTab();
+
+  /// Web demo only: ".../app/?tab=diary" opens the Diary tab directly.
+  /// On the phone there is no "?tab=", so the app starts on Medicines (0).
+  static int _startTab() {
+    const tabs = ['medicines', 'diary', 'report'];
+    final index = tabs.indexOf(Uri.base.queryParameters['tab'] ?? '');
+    return index == -1 ? 0 : index;
+  }
 
   late final List<Widget> _screens = [
     MedicineListScreen(api: widget.api),
