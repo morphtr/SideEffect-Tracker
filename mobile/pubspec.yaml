@@ -1,7 +1,7 @@
 name: sideeffect_tracker
 description: "SideEffect Tracker - mobile app (Student 3: Mobile app developer and tester)"
 publish_to: 'none'
-version: 0.3.0+3
+version: 0.6.0+6
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -13,6 +13,8 @@ dependencies:
   material_ui: ^1.1.0
   # Stores medicines and diary notes on the phone (Weeks 2-3, no backend yet)
   shared_preferences: ^2.3.0
+  # Week 5: calls to the backend REST API
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:

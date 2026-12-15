@@ -4,22 +4,29 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sideeffect_tracker/main.dart';
 
+import 'fake_backend.dart';
+
+/// Opens "Add medicine", types [name] and presses the dialog's button.
+Future<void> addMedicine(WidgetTester tester, String name, {String button = 'Add'}) async {
+  await tester.tap(find.text('Add medicine'));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextFormField).first, name);
+  await tester.tap(find.widgetWithText(FilledButton, button));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('Add and delete a medicine', (tester) async {
-    await tester.pumpWidget(const SideEffectTrackerApp());
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
     await tester.pumpAndSettle();
 
     expect(find.text('No medicines yet'), findsOneWidget);
 
-    await tester.tap(find.text('Add medicine'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Aspirin');
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-    await tester.pumpAndSettle();
-
+    await addMedicine(tester, 'Aspirin');
     expect(find.text('Aspirin'), findsOneWidget);
+    expect(find.text('3 known side effects'), findsOneWidget); // from the backend
 
     await tester.tap(find.byTooltip('Delete').first);
     await tester.pumpAndSettle();
@@ -27,21 +34,70 @@ void main() {
   });
 
   testWidgets('Duplicate medicine is rejected', (tester) async {
-    await tester.pumpWidget(const SideEffectTrackerApp());
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
     await tester.pumpAndSettle();
 
-    for (final name in ['Aspirin', 'aspirin']) {
-      await tester.tap(find.text('Add medicine'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).first, name);
-      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-      await tester.pumpAndSettle();
-    }
+    await addMedicine(tester, 'Aspirin');
+    await addMedicine(tester, 'aspirin');
     expect(find.text('This medicine is already in your list'), findsOneWidget);
+
+    // A misspelled name of the same drug is also a duplicate.
+    await tester.enterText(find.byType(TextFormField).first, 'asprin');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Already in your list (as aspirin)'), findsOneWidget);
+  });
+
+  testWidgets('Week 5: spelling mistake is corrected by the backend', (tester) async {
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
+    await tester.pumpAndSettle();
+
+    await addMedicine(tester, 'asprin');
+    expect(find.text('Aspirin'), findsOneWidget);
+  });
+
+  testWidgets('Week 5: unknown drug is not added', (tester) async {
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
+    await tester.pumpAndSettle();
+
+    await addMedicine(tester, 'Parol');
+    expect(find.textContaining('Not found in the drug database'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget); // dialog stays open
+  });
+
+  testWidgets('Week 5: server offline -> add anyway, marked as not checked', (tester) async {
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: true)));
+    await tester.pumpAndSettle();
+
+    await addMedicine(tester, 'Aspirin');
+    expect(find.textContaining('Cannot reach the server'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Add anyway'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aspirin'), findsOneWidget);
+    expect(find.text('Not checked yet - tap to check'), findsOneWidget);
+  });
+
+  testWidgets('Week 5: medicine details show real side effects', (tester) async {
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
+    await tester.pumpAndSettle();
+
+    await addMedicine(tester, 'Aspirin');
+    await tester.tap(find.text('Aspirin'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 known side effects of aspirin (1 common). Source: SIDER 4.1'), findsOneWidget);
+    expect(find.text('Nausea'), findsOneWidget);
+    expect(find.text('infrequent'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'dizz');
+    await tester.pump();
+    expect(find.text('Nausea'), findsNothing);
+    expect(find.text('Dizziness'), findsOneWidget);
   });
 
   testWidgets('Write and save a diary note', (tester) async {
-    await tester.pumpWidget(const SideEffectTrackerApp());
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Diary'));
@@ -58,7 +114,7 @@ void main() {
   });
 
   testWidgets('Report screen shows alerts and the rules table', (tester) async {
-    await tester.pumpWidget(const SideEffectTrackerApp());
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Report'));

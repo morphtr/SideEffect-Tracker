@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/api_client.dart';
 import 'diary_screen.dart';
 import 'medicine_list_screen.dart';
 import 'report_screen.dart';
@@ -8,7 +9,9 @@ import 'report_screen.dart';
 /// IndexedStack keeps each screen alive, so switching tabs
 /// does not lose what the user was typing.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, required this.api});
+
+  final ApiClient api;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -17,10 +20,10 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _currentIndex = 0;
 
-  static const _screens = <Widget>[
-    MedicineListScreen(),
-    DiaryScreen(),
-    ReportScreen(),
+  late final List<Widget> _screens = [
+    MedicineListScreen(api: widget.api),
+    const DiaryScreen(),
+    const ReportScreen(),
   ];
 
   @override

@@ -3,12 +3,19 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/medicine.dart';
+import '../services/api_client.dart';
 import '../services/local_storage.dart';
 import '../utils/date_format.dart';
+import 'medicine_detail_screen.dart';
 
-/// WEEK 2 — Medicine list screen: add / delete medicines (no backend yet).
+/// WEEK 2 — Medicine list screen: add / delete medicines.
+/// WEEK 5 — Connected to the backend: every new medicine is checked in the
+/// SIDER database (spelling is corrected), and tapping a medicine shows its
+/// real known side effects.
 class MedicineListScreen extends StatefulWidget {
-  const MedicineListScreen({super.key});
+  const MedicineListScreen({super.key, required this.api});
+
+  final ApiClient api;
 
   @override
   State<MedicineListScreen> createState() => _MedicineListScreenState();
@@ -36,20 +43,71 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
 
   Future<void> _save() => _storage.saveMedicines(_medicines);
 
-  Future<void> _addMedicine() async {
-    final existing = _medicines.map((m) => m.name.toLowerCase()).toSet();
-    final medicine = await showDialog<Medicine>(
-      context: context,
-      builder: (_) => AddMedicineDialog(existingNames: existing),
-    );
-    if (medicine == null) return; // user pressed Cancel
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
 
+  /// Puts a new or changed medicine in the list, sorted by name.
+  void _putInList(Medicine medicine) {
     setState(() {
+      _medicines.removeWhere((m) => m.id == medicine.id);
       _medicines.add(medicine);
       _medicines.sort(
           (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     });
-    await _save();
+    _save();
+  }
+
+  Future<void> _addMedicine() async {
+    // Block duplicates by the typed name AND by the SIDER name
+    // ("asprin" and "Aspirin" are the same medicine).
+    final existing = {
+      for (final m in _medicines) ...[
+        m.name.toLowerCase(),
+        if (m.matchedDrug != null) m.matchedDrug!.toLowerCase(),
+      ],
+    };
+    final medicine = await showDialog<Medicine>(
+      context: context,
+      builder: (_) => AddMedicineDialog(existingNames: existing, api: widget.api),
+    );
+    if (medicine == null) return; // user pressed Cancel
+
+    _putInList(medicine);
+    if (!medicine.isChecked) {
+      _showMessage('${medicine.name} added without checking (server offline).');
+    }
+  }
+
+  /// For a medicine added while offline: try the server again.
+  Future<void> _checkAgain(Medicine m) async {
+    try {
+      final info = await widget.api.getDrug(m.name, limit: 1);
+      if (!mounted) return;
+      if (info == null) {
+        _showMessage('"${m.name}" is not in the drug database.');
+        return;
+      }
+      _putInList(Medicine(
+        id: m.id,
+        name: m.name,
+        dose: m.dose,
+        addedAt: m.addedAt,
+        matchedDrug: info.matchedDrug,
+        sideEffectCount: info.count,
+      ));
+      _showMessage('${m.name} found: ${info.count} known side effects.');
+    } on ApiException catch (e) {
+      if (mounted) _showMessage(e.message);
+    }
+  }
+
+  void _openDetails(Medicine m) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => MedicineDetailScreen(medicine: m, api: widget.api),
+    ));
   }
 
   void _deleteMedicine(Medicine medicine) {
@@ -73,6 +131,18 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
           ),
         ),
       );
+  }
+
+  /// "500 mg · aspirin · 70 known side effects" or "Not checked yet".
+  String _subtitle(Medicine m) {
+    final parts = <String>[
+      if (m.dose != null && m.dose!.isNotEmpty) m.dose!,
+      if (m.isChecked && m.matchedDrug!.toLowerCase() != m.name.toLowerCase())
+        'SIDER: ${m.matchedDrug}',
+      if (m.isChecked) '${m.sideEffectCount ?? 0} known side effects',
+      if (!m.isChecked) 'Not checked yet - tap to check',
+    ];
+    return parts.isEmpty ? 'Added ${formatDate(m.addedAt)}' : parts.join(' · ');
   }
 
   @override
@@ -105,15 +175,15 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                       ),
                       onDismissed: (_) => _deleteMedicine(m),
                       child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.medication),
+                        leading: CircleAvatar(
+                          child: Icon(m.isChecked
+                              ? Icons.medication
+                              : Icons.cloud_off_outlined),
                         ),
                         title: Text(m.name),
-                        subtitle: Text(
-                          (m.dose != null && m.dose!.isNotEmpty)
-                              ? m.dose!
-                              : 'Added ${formatDate(m.addedAt)}',
-                        ),
+                        subtitle: Text(_subtitle(m)),
+                        onTap: () =>
+                            m.isChecked ? _openDetails(m) : _checkAgain(m),
                         trailing: IconButton(
                           tooltip: 'Delete',
                           icon: const Icon(Icons.delete_outline),
@@ -156,11 +226,17 @@ class _EmptyState extends StatelessWidget {
 }
 
 /// Dialog with a small form. Returns a new [Medicine] or null (cancel).
+/// Week 5: before closing, the name is checked on the backend.
 class AddMedicineDialog extends StatefulWidget {
-  const AddMedicineDialog({super.key, required this.existingNames});
+  const AddMedicineDialog({
+    super.key,
+    required this.existingNames,
+    required this.api,
+  });
 
   /// Lower-case names already in the list, to block duplicates.
   final Set<String> existingNames;
+  final ApiClient api;
 
   @override
   State<AddMedicineDialog> createState() => _AddMedicineDialogState();
@@ -170,6 +246,10 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _doseCtrl = TextEditingController();
+
+  bool _checking = false; // waiting for the server
+  bool _offline = false; // server not reachable -> allow "Add anyway"
+  String? _serverError; // e.g. "not found in the drug database"
 
   @override
   void dispose() {
@@ -185,20 +265,62 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
     if (widget.existingNames.contains(name.toLowerCase())) {
       return 'This medicine is already in your list';
     }
-    return null;
+    return _serverError;
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  Medicine _newMedicine(String name, {String? matchedDrug, int? count}) {
     final dose = _doseCtrl.text.trim();
-    Navigator.of(context).pop(
-      Medicine(
-        id: newId(),
-        name: _nameCtrl.text.trim(),
-        dose: dose.isEmpty ? null : dose,
-        addedAt: DateTime.now(),
-      ),
+    return Medicine(
+      id: newId(),
+      name: name,
+      dose: dose.isEmpty ? null : dose,
+      addedAt: DateTime.now(),
+      matchedDrug: matchedDrug,
+      sideEffectCount: count,
     );
+  }
+
+  Future<void> _submit() async {
+    setState(() => _serverError = null);
+    if (!_formKey.currentState!.validate()) return;
+    final typed = _nameCtrl.text.trim();
+
+    // Server was offline and the user pressed "Add anyway".
+    if (_offline) {
+      Navigator.of(context).pop(_newMedicine(typed));
+      return;
+    }
+
+    setState(() => _checking = true);
+    try {
+      // limit: 1 -> we only need the name and the count here.
+      final info = await widget.api.getDrug(typed, limit: 1);
+      if (!mounted) return;
+
+      if (info == null) {
+        _serverError = 'Not found in the drug database. Use the generic '
+            'name (e.g. paracetamol instead of Parol).';
+      } else if (widget.existingNames.contains(info.matchedDrug.toLowerCase())) {
+        _serverError = 'Already in your list (as ${info.matchedDrug})';
+      } else {
+        // Spelling mistake fixed by the server: show the correct name.
+        final name = info.typoCorrected
+            ? info.matchedDrug[0].toUpperCase() + info.matchedDrug.substring(1)
+            : typed;
+        Navigator.of(context).pop(
+          _newMedicine(name, matchedDrug: info.matchedDrug, count: info.count),
+        );
+        return;
+      }
+      setState(() => _checking = false);
+      _formKey.currentState!.validate(); // shows _serverError under the field
+    } on ApiException {
+      if (!mounted) return;
+      setState(() {
+        _checking = false;
+        _offline = true;
+      });
+    }
   }
 
   @override
@@ -217,6 +339,7 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
               decoration: const InputDecoration(
                 labelText: 'Medicine name *',
                 hintText: 'e.g. Aspirin',
+                errorMaxLines: 3, // long server messages must not be cut
               ),
               validator: _validateName,
               textInputAction: TextInputAction.next,
@@ -230,6 +353,14 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
               ),
               onFieldSubmitted: (_) => _submit(),
             ),
+            if (_offline) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Cannot reach the server, so the name cannot be checked. '
+                'You can add it now and check it later.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
           ],
         ),
       ),
@@ -238,7 +369,16 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        FilledButton(onPressed: _submit, child: const Text('Add')),
+        FilledButton(
+          onPressed: _checking ? null : _submit,
+          child: _checking
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(_offline ? 'Add anyway' : 'Add'),
+        ),
       ],
     );
   }
