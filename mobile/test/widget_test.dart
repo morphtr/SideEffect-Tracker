@@ -56,4 +56,22 @@ void main() {
     expect(find.text('Past notes (1)'), findsOneWidget);
     expect(find.text('I feel dizzy'), findsOneWidget);
   });
+
+  testWidgets('Report screen shows alerts and the rules table', (tester) async {
+    await tester.pumpWidget(const SideEffectTrackerApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Report'));
+    await tester.pumpAndSettle();
+    expect(find.text('Warning sign found: please see a doctor today.'), findsOneWidget);
+    expect(find.text('See a doctor now'), findsOneWidget);
+    // The common one is further down the list: scroll to it.
+    await tester.scrollUntilVisible(find.text('Common side effect'), 200,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.text('Common side effect'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Alert rules'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alert rules'), findsWidgets);
+  });
 }
