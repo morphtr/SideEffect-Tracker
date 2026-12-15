@@ -1,0 +1,51 @@
+id,note,expected,actual,correct,missed,wrong,status
+1,I feel dizzy today.,dizziness,dizziness,dizziness,,,PASS
+2,I had a headache and felt nauseous.,headache|nausea,headache|nausea,headache|nausea,,,PASS
+3,"No headache today, but I felt dizzy.",dizziness,dizziness,dizziness,,,PASS
+4,I took my usual tablet after breakfast.,,,,,,PASS
+5,My sister had a headache. I felt fine.,,,,,,PASS
+6,The leaflet mentions nausea. I have no symptoms.,,,,,,PASS
+7,My skin was itchy and I noticed a rash.,itching|rash,itchy skin|rash,rash,itching,itchy skin,REVIEW
+8,I felt nausous after lunch.,nausea,nausea,nausea,,,PASS
+9,I felt dizzy and then dizzy again when I stood up.,dizziness,dizziness,dizziness,,,PASS
+10,I felt unusually tired and my mouth was dry.,fatigue|dry mouth,dry mouth|fatigue,dry mouth|fatigue,,,PASS
+11,I woke up with a sore throat.,sore throat,sore throat,sore throat,,,PASS
+12,I had a dry cough all afternoon.,cough,dry cough,,cough,dry cough,REVIEW
+13,I vomited twice this morning.,vomiting,vomiting,vomiting,,,PASS
+14,I had diarrhea but no stomach pain.,diarrhea,diarrhea,diarrhea,,,PASS
+15,I have been constipated for two days.,constipation,constipation,constipation,,,PASS
+16,My hands were shaking at breakfast.,tremor,tremor,tremor,,,PASS
+17,My ankles looked swollen tonight.,ankle swelling,ankle swelling,ankle swelling,,,PASS
+18,My vision got blurry for a few minutes.,blurred vision,blurry vision,,blurred vision,blurry vision,REVIEW
+19,Last night I could not fall asleep.,insomnia,insomnia,insomnia,,,PASS
+20,I was very sleepy through the afternoon.,drowsiness,sleepiness,,drowsiness,sleepiness,REVIEW
+21,I felt my heart racing even while sitting.,palpitations,palpitations|racing heart,palpitations,,racing heart,REVIEW
+22,I had a ringing sound in both ears.,tinnitus,tinnitus,tinnitus,,,PASS
+23,My lips were dry but my mouth felt normal.,dry lips,dry lips,dry lips,,,PASS
+24,I felt some tingling in my fingers.,finger tingling,finger tingling,finger tingling,,,PASS
+25,I did not notice anything unusual today.,,,,,,PASS
+26,The doctor mentioned that headaches might happen but I never got one.,,,,,,PASS
+27,My husband was dizzy yesterday but I was not.,,,,,,PASS
+28,I woke up nauseated and later threw up.,nausea|vomiting,nausea|vomiting,nausea|vomiting,,,PASS
+29,I had lower back pain after a long walk.,lower back pain,lower back pain,lower back pain,,,PASS
+30,My right knee hurt all evening.,knee pain,knee pain,knee pain,,,PASS
+31,I had itchy eyes and was sneezing.,eye itching|sneezing,itchy eyes|sneezing,sneezing,eye itching,itchy eyes,REVIEW
+32,My nose was blocked. I did not have a runny nose.,nasal congestion,nasal congestion,nasal congestion,,,PASS
+33,I had a runny nose most of the morning.,runny nose,runny nose,runny nose,,,PASS
+34,I had a fever and chills last night.,fever|chills,chills|fever,chills|fever,,,PASS
+35,I was sweating heavily without exercising.,excessive sweating,heavy sweating,,excessive sweating,heavy sweating,REVIEW
+36,I hardly felt like eating all day.,loss of appetite,poor appetite,,loss of appetite,poor appetite,REVIEW
+37,I felt hungry sooner than usual after meals.,increased appetite,increased hunger,,increased appetite,increased hunger,REVIEW
+38,I had stomach pain and bloating after dinner.,abdominal pain|bloating,bloating|stomach pain,bloating,abdominal pain,stomach pain,REVIEW
+39,I got heartburn after lunch.,heartburn,heartburn,heartburn,,,PASS
+40,I had two leg cramps overnight.,leg cramps,leg cramps,leg cramps,,,PASS
+41,My left foot went numb for ten minutes.,foot numbness,numbness,,foot numbness,numbness,REVIEW
+42,I sneezed a few times but did not cough.,sneezing,sneezing,sneezing,,,PASS
+43,I noticed hair falling out when I brushed it.,hair loss,hair loss,hair loss,,,PASS
+44,I had a nosebleed this morning.,nosebleed,nosebleed,nosebleed,,,PASS
+45,I woke up with swollen eyelids.,eyelid swelling,swollen eyelids,,eyelid swelling,swollen eyelids,REVIEW
+46,My ears were not ringing but my vision was blurry.,blurred vision,blurry vision,,blurred vision,blurry vision,REVIEW
+47,I worried I might get a rash but my skin stayed clear.,,,,,,PASS
+48,I felt dizzy this morning. The dizziness went away by lunch.,dizziness,dizziness,dizziness,,,PASS
+49,I had a headach and a dry mouth at bedtime.,headache|dry mouth,dry mouth|headache,dry mouth|headache,,,PASS
+50,,,,,,,PASS

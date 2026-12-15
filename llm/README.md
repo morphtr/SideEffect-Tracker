@@ -103,3 +103,23 @@ and excluded from the scored denominator. Pick a new output filename for each ru
 During the live demo, use `--limit 3` with a different output filename to show
 the evaluation on three examples, then present the full 50-note run separately.
 The existing Week 3 live command shows how extracted terms map to SIDER.
+
+### Recorded Week 5 Results
+
+Gemini 3.5 Flash-Lite completed all 50 synthetic cases with zero API errors.
+[Download the per-note results](demo/week-5-results.csv).
+
+| Metric | Result |
+|---|---:|
+| Exact note matches | 37/50 (74.0%) |
+| Correct symptom labels | 38 |
+| Missed expected labels | 12 |
+| Extra predicted labels | 13 |
+| Exact-label precision | 74.5% |
+| Exact-label recall | 76.0% |
+
+The evaluator counts a wording change such as `blurred vision` to
+`blurry vision` as one missed label and one extra label. The prediction
+`numbness` also lost the location in `foot numbness`. In the
+palpitations example the model returned both `palpitations` and
+`racing heart`, expressing the symptom twice.
