@@ -298,8 +298,9 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
       if (!mounted) return;
 
       if (info == null) {
+        // SIDER uses generic (US) names: Parol / paracetamol = acetaminophen.
         _serverError = 'Not found in the drug database. Use the generic '
-            'name (e.g. paracetamol instead of Parol).';
+            'name (e.g. acetaminophen for Parol / paracetamol).';
       } else if (widget.existingNames.contains(info.matchedDrug.toLowerCase())) {
         _serverError = 'Already in your list (as ${info.matchedDrug})';
       } else {
