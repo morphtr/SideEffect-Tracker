@@ -6,7 +6,14 @@ from pathlib import Path
 
 from rapidfuzz import fuzz, process
 
-ALIASES = {"itchy skin": "pruritus", "itching": "pruritus"}
+ALIASES = {
+    "itchy skin": "pruritus",
+    "itching": "pruritus",
+    "blurry vision": "vision blurred",
+    "blurred vision": "vision blurred",
+    "sleepiness": "somnolence",
+    "drowsiness": "somnolence",
+}
 MIN_SCORE = 88
 
 
