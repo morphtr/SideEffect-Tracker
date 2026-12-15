@@ -64,6 +64,8 @@ SideEffect-Tracker/
 
 ## Backend Setup & Running Locally
 
+**Requirements:** Python 3.10 or higher.
+
 > **Note:** Raw SIDER 4.1 data files (`backend/data/`) and the generated SQLite database (`backend/sider.db`) are excluded from this repository via `.gitignore` due to file size. Follow the steps below to build the database locally.
 
 ### 1. Install Dependencies
@@ -82,11 +84,6 @@ Place the following three SIDER 4.1 files inside `backend/data/`:
 Run the loader script to parse the SIDER files (MedDRA `PT` terms only, excluding placebo frequency records) and generate `backend/sider.db`:
 ```bash
 python backend/load_sider.py
-```
-
-*(Optional)* Test the terminal lookup tool:
-```bash
-python backend/db_helper.py
 ```
 
 ### 4. Start the FastAPI Server
@@ -149,7 +146,7 @@ GET /drugs?q=asp&limit=5
 ### 3. `GET /drugs/{drug_name}/side-effects`
 **Request:**
 ```http
-GET /drugs/ibuprofn/side-effects?limit=2&include_fda=true
+GET /drugs/ibuprofn/side-effects?limit=1&include_fda=true
 ```
 **Example Response:**
 ```json
@@ -178,7 +175,7 @@ GET /side-effects/terms
 **Example Response:**
 ```json
 {
-  "count": 5868,
+  "count": 4251,
   "terms": ["Abdominal discomfort", "Abdominal pain", "..."]
 }
 ```
