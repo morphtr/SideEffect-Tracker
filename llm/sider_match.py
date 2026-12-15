@@ -46,9 +46,11 @@ def main():
         parser.error("The SIDER export must be a nonempty JSON array of strings.")
 
     if args.note is not None:
-        from google import genai
-        from gemini_demo import extract_symptoms
-        symptoms, _ = extract_symptoms(genai.Client(), args.note)
+        from gemini_demo import ExtractionError, extract_symptoms
+        try:
+            symptoms = extract_symptoms(args.note)
+        except ExtractionError as error:
+            parser.exit(1, f"{error}\n")
     else:
         symptoms = args.symptoms
     if not isinstance(symptoms, list) or not all(isinstance(item, str) for item in symptoms):

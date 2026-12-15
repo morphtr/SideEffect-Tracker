@@ -80,3 +80,26 @@ Exact matches take precedence over aliases. RapidFuzz compares the remaining inp
 | I felt unusually tired and my mouth was dry. | `["fatigue", "dry mouth"]` | `["fatigue", "dry mouth"]` |
 
 All ten synthetic notes returned JSON arrays. Nine matched the expected terms regardless of order. The seventh returned a different wording for itching.
+
+## Weeks 4 and 5 Demo
+
+Week 4 adds a reusable extraction function with separate handling for empty
+notes, symptom-free notes, malformed output, and API errors. The first 25
+rows in `llm/notes.csv` are the Week 4 examples. Week 5 extends that set to
+50 synthetic notes with manually specified expected labels.
+
+From the repository root in PowerShell, with `GEMINI_API_KEY` set:
+
+```powershell
+uv run --no-project --python 3.13 --with google-genai python llm/evaluate.py --output "$env:TEMP/sideeffect-week5.csv"
+```
+
+The runner sends one request per nonempty note. It reports exact note matches,
+correct symptoms, missed symptoms, extra symptoms, precision, recall, and API
+errors. It compares lowercase terms literally and ignores order. Equivalent
+wording can appear as a missed and an extra term. Errors are reported separately
+and excluded from the scored denominator. Pick a new output filename for each run.
+
+During the live demo, use `--limit 3` with a different output filename to show
+the evaluation on three examples, then present the full 50-note run separately.
+The existing Week 3 live command shows how extracted terms map to SIDER.

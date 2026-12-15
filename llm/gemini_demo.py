@@ -27,18 +27,36 @@ NOTES = [
 ]
 
 
-def extract_symptoms(client, note):
-    result = client.interactions.create(
-        model=MODEL,
-        input=f"{PROMPT}\n\nDiary note: {note}",
-        response_format={
-            "type": "text",
-            "mime_type": "application/json",
-            "schema": {"type": "array", "items": {"type": "string"}},
-        },
-    )
-    actual = json.loads(result.output_text)
-    return actual, result.output_text
+class ExtractionError(Exception):
+    pass
+
+
+def extract_symptoms(text, *, client=None):
+    if not text.strip():
+        return []
+    try:
+        if client is None:
+            client = genai.Client()
+        result = client.interactions.create(
+            model=MODEL,
+            input=f"{PROMPT}\n\nDiary note: {text}",
+            response_format={
+                "type": "text",
+                "mime_type": "application/json",
+                "schema": {"type": "array", "items": {"type": "string"}},
+            },
+        )
+    except Exception as error:
+        raise ExtractionError(f"API error ({type(error).__name__})") from error
+    try:
+        symptoms = json.loads(result.output_text)
+    except (TypeError, ValueError) as error:
+        raise ExtractionError("Invalid Gemini JSON") from error
+    if not isinstance(symptoms, list) or not all(
+        isinstance(item, str) and item.strip() for item in symptoms
+    ):
+        raise ExtractionError("Expected a JSON array of nonempty strings")
+    return list(dict.fromkeys(item.strip().casefold() for item in symptoms))
 
 
 def main():
@@ -56,10 +74,10 @@ def main():
         return
 
     for index, (note, expected) in enumerate(NOTES, start=1):
-        actual, raw_output = extract_symptoms(client, note)
+        actual = extract_symptoms(note, client=client)
         status = "PASS" if sorted(actual) == sorted(expected) else "REVIEW"
         print(f"{index:02d} {status} | {note}", flush=True)
-        print(f"   Expected: {json.dumps(expected)} | Gemini: {raw_output}", flush=True)
+        print(f"   Expected: {json.dumps(expected)} | Gemini: {json.dumps(actual)}", flush=True)
 
 
 if __name__ == "__main__":
