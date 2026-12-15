@@ -1,6 +1,6 @@
 # SideEffect Tracker — Student 3 (Mobile app developer and tester)
 
-Weeks 1–6 of the weekly plan. Built with Flutter 3.50.1, tested on an Android 16 (API 36) emulator (Pixel 8).
+Weeks 1–5 of the weekly plan (Week 5 = mid-point demo). Built with Flutter 3.50.1, tested on an Android 16 (API 36) emulator (Pixel 8) and in Chrome; Week 5 tested against Student 1's real API with the SIDER 4.1 data.
 
 | Week | Task (from plan) | What was done | Files | Screenshot |
 |---|---|---|---|---|
@@ -12,13 +12,26 @@ Weeks 1–6 of the weekly plan. Built with Flutter 3.50.1, tested on an Android 
 
 ## Run
 
+From Week 5 the app needs Student 1's backend for the medicine list (see the main README, *Backend Setup*):
+
 ```
-cd mobile                      # or: cd mobile/week1_codelab_namer_app
+# 1) backend (repository root, on branch student1/backend-weeks-1-3)
+python -m uvicorn backend.main:app --port 8000
+
+# 2) app
+cd mobile
 flutter pub get
-flutter run                    # with the Android emulator running
-flutter analyze
-flutter test
+flutter run -d chrome          # or: flutter run (Android emulator)
 ```
 
-Data is stored locally with `shared_preferences`; there are no backend calls yet (planned for Weeks 5–6).
+Server address: Chrome uses `http://localhost:8000`, the Android emulator `http://10.0.2.2:8000`.
+For a real phone on the same Wi-Fi: `flutter run --dart-define=API_URL=http://<PC-IP>:8000`.
+If the server cannot be reached, a medicine can still be added (marked "Not checked yet") and checked later.
+
+```
+flutter analyze                # No issues found
+flutter test                   # 17 tests, all pass (they use a fake backend, no server needed)
+```
+
+Medicines and diary notes are stored on the device with `shared_preferences`. The report screen still uses example data; it is connected to the backend in Week 6.
 Alert rules table: `mobile/docs/alert_rules.md`.
