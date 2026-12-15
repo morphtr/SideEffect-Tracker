@@ -1,155 +1,93 @@
 """
-SideEffect Tracker REST API (FastAPI)
+Unit Tests for SideEffect Tracker API
 Author: Onur Ak (231701041)
+Run with: python -m pytest backend/test_api.py -v
 """
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from unittest.mock import patch
+from fastapi.testclient import TestClient
 
-try:
-    from backend.db_helper import (
-        get_all_side_effect_terms,
-        get_side_effects,
-        match_symptoms_for_medicines,
-        search_drugs,
-    )
-    from backend.openfda_helper import get_adverse_event_count
-except ImportError:
-    from db_helper import (
-        get_all_side_effect_terms,
-        get_side_effects,
-        match_symptoms_for_medicines,
-        search_drugs,
-    )
-    from openfda_helper import get_adverse_event_count
+from backend.main import app
 
-app = FastAPI(
-    title="SideEffect Tracker API",
-    description=(
-        "REST API for looking up known drug side effects from SIDER 4.1 "
-        "and real-world adverse-event counts from openFDA."
-    ),
-    version="1.1.0",
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+client = TestClient(app)
 
 
-class SideEffectCheckRequest(BaseModel):
-    medicines: list[str] = Field(
-        ...,
-        min_length=1,
-        description="List of medicines the user is taking.",
-    )
-    symptoms: list[str] = Field(
-        ...,
-        min_length=1,
-        description="List of symptoms extracted from the user's diary note.",
-    )
+def test_root_endpoint():
+    response = client.get("/")
+    assert response.status_code == 200
+    body = response.json()
+    assert "message" in body
+    assert body["docs_url"] == "/docs"
 
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "medicines": ["aspirin", "ibuprofen"],
-                "symptoms": ["Nausea", "Dizziness", "Headache"],
-            }
-        }
+
+def test_search_drugs():
+    response = client.get("/drugs?q=asp&limit=10")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] > 0
+    assert any("aspirin" in drug.lower() for drug in body["drugs"])
+
+
+def test_get_side_effects_exact():
+    response = client.get("/drugs/aspirin/side-effects?limit=5")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["matched_drug"].lower() == "aspirin"
+    assert body["typo_corrected"] is False
+    assert len(body["side_effects"]) == 5
+
+
+def test_get_side_effects_case_and_typo():
+    response = client.get("/drugs/ASPRIN/side-effects?limit=3")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["matched_drug"].lower() == "aspirin"
+    assert body["typo_corrected"] is True
+    assert len(body["side_effects"]) == 3
+
+
+def test_get_side_effects_not_found():
+    response = client.get("/drugs/definitelynotadrug999/side-effects")
+    assert response.status_code == 404
+
+
+def test_get_side_effects_with_openfda():
+    with patch("backend.main.get_adverse_event_count", return_value=12450):
+        response = client.get("/drugs/ibuprofen/side-effects?limit=2&include_fda=true")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["side_effects"]) == 2
+    assert body["side_effects"][0]["openfda_reports"] == 12450
+
+
+def test_get_side_effect_terms():
+    response = client.get("/side-effects/terms")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["count"] > 1000
+    assert isinstance(body["terms"], list)
+
+
+def test_check_side_effects_matches_and_unmatched():
+    payload = {
+        "medicines": ["aspirin", "ibuprofn"],
+        "symptoms": ["Nausea", "Dizziness", "NotARealSymptomXYZ"],
     }
+    with patch("backend.main.get_adverse_event_count", return_value=8300):
+        response = client.post("/check-side-effects", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["matched_count"] > 0
+    assert "NotARealSymptomXYZ" in body["unmatched_symptoms"]
+
+    first_match = body["matches"][0]
+    assert "medicine" in first_match
+    assert "side_effect" in first_match
+    assert "frequency" in first_match
+    assert first_match["openfda_reports"] == 8300
 
 
-@app.get("/")
-def root():
-    return {
-        "message": "SideEffect Tracker API is running.",
-        "docs_url": "/docs",
-        "endpoints": [
-            "GET /drugs",
-            "GET /drugs/{drug_name}/side-effects",
-            "GET /side-effects/terms",
-            "POST /check-side-effects",
-        ],
-    }
-
-
-@app.get("/drugs")
-def list_or_search_drugs(
-    q: str = Query(default="", description="Optional search text (e.g., 'asp')"),
-    limit: int = Query(default=20, ge=1, le=200, description="Max number of drugs to return"),
-):
-    """Returns real drug names from SIDER (used by Student 3's Medicine List screen)."""
-    drugs = search_drugs(query=q, limit=limit)
-    return {
-        "query": q,
-        "count": len(drugs),
-        "drugs": drugs,
-    }
-
-
-@app.get("/drugs/{drug_name}/side-effects")
-def read_drug_side_effects(
-    drug_name: str,
-    limit: int | None = Query(default=None, ge=1, description="Optional max number of results"),
-    include_fda: bool = Query(
-        default=False,
-        description="If true, attaches openFDA adverse-event counts (recommended with a small limit).",
-    ),
-):
-    """Returns known side effects for a drug (handles upper/lower case and small typos)."""
-    data = get_side_effects(drug_name)
-
-    if not data["matched_drug"]:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Drug '{drug_name}' not found in SIDER database.",
-        )
-
-    if limit is not None:
-        data["side_effects"] = data["side_effects"][:limit]
-
-    if include_fda:
-        for item in data["side_effects"]:
-            item["openfda_reports"] = get_adverse_event_count(
-                data["matched_drug"],
-                item["side_effect"],
-            )
-
-    return data
-
-
-@app.get("/side-effects/terms")
-def read_side_effect_terms():
-    """Returns all unique MedDRA side-effect terms for NLP / rapidfuzz matching (Student 2)."""
-    terms = get_all_side_effect_terms()
-    return {
-        "count": len(terms),
-        "terms": terms,
-    }
-
-
-@app.post("/check-side-effects")
-def check_side_effects(payload: SideEffectCheckRequest):
-    """
-    Takes a list of medicines and symptoms, returns which symptoms are known
-    side effects along with SIDER frequency and openFDA adverse-event counts.
-    """
-    result = match_symptoms_for_medicines(payload.medicines, payload.symptoms)
-
-    for match in result["matches"]:
-        match["openfda_reports"] = get_adverse_event_count(
-            match["medicine"],
-            match["side_effect"],
-        )
-
-    return {
-        "medicines_checked": result["medicines_checked"],
-        "matched_count": len(result["matches"]),
-        "matches": result["matches"],
-        "unmatched_symptoms": result["unmatched_symptoms"],
-    }
+def test_check_side_effects_validation_error():
+    response = client.post("/check-side-effects", json={"medicines": [], "symptoms": []})
+    assert response.status_code == 422
