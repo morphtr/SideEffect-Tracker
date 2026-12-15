@@ -15,7 +15,7 @@ Weeks 1–5 of the weekly plan (Week 5 = mid-point demo). Built with Flutter 3.5
 From Week 5 the app needs Student 1's backend for the medicine list (see the main README, *Backend Setup*):
 
 ```
-# 1) backend (repository root, on branch student1/backend-weeks-1-3)
+# 1) backend (repository root, on branch student1/backend-weeks-1-5)
 python -m uvicorn backend.main:app --port 8000
 
 # 2) app
