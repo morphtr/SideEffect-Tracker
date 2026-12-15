@@ -16,6 +16,35 @@ def get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+def search_drugs(query: str = "", limit: int = 20, db_path: Path = DB_PATH) -> list[str]:
+    """Returns real drug names from SIDER (supports prefix/substring search for the mobile app)."""
+    cleaned = query.strip()
+    conn = get_connection(db_path)
+    cur = conn.cursor()
+
+    if cleaned:
+        rows = cur.execute(
+            """
+            SELECT DISTINCT drug_name
+            FROM drugs
+            WHERE LOWER(drug_name) LIKE LOWER(?)
+            ORDER BY
+                CASE WHEN LOWER(drug_name) LIKE LOWER(?) THEN 0 ELSE 1 END,
+                drug_name ASC
+            LIMIT ?
+            """,
+            (f"%{cleaned}%", f"{cleaned}%", limit),
+        ).fetchall()
+    else:
+        rows = cur.execute(
+            "SELECT DISTINCT drug_name FROM drugs ORDER BY drug_name ASC LIMIT ?",
+            (limit,),
+        ).fetchall()
+
+    conn.close()
+    return [row["drug_name"] for row in rows]
+
+
 def resolve_drug_name(query: str, db_path: Path = DB_PATH) -> tuple[str | None, bool]:
     """
     Matches a drug name case-insensitively and handles small spelling mistakes.
@@ -114,6 +143,80 @@ def get_side_effects(drug_name: str, db_path: Path = DB_PATH) -> dict:
     }
 
 
+def match_symptoms_for_medicines(
+    medicines: list[str],
+    symptoms: list[str],
+    db_path: Path = DB_PATH,
+) -> dict:
+    """
+    Checks a list of symptoms against the known side effects of one or more medicines.
+    Returns matched drug-side effect pairs (with SIDER frequency) and unmatched symptoms.
+    """
+    cleaned_symptoms = [s.strip() for s in symptoms if s and s.strip()]
+    medicines_checked = []
+    matches = []
+    matched_input_symptoms = set()
+
+    for med in medicines:
+        med_clean = med.strip()
+        if not med_clean:
+            continue
+
+        drug_data = get_side_effects(med_clean, db_path)
+        if not drug_data["matched_drug"]:
+            medicines_checked.append({
+                "query": med_clean,
+                "matched_drug": None,
+                "found": False,
+                "typo_corrected": False,
+            })
+            continue
+
+        matched_drug = drug_data["matched_drug"]
+        medicines_checked.append({
+            "query": med_clean,
+            "matched_drug": matched_drug,
+            "found": True,
+            "typo_corrected": drug_data["typo_corrected"],
+        })
+
+        # Map lowercase side effect name -> full SIDER record
+        se_lookup = {
+            item["side_effect"].lower(): item
+            for item in drug_data["side_effects"]
+        }
+        se_keys = list(se_lookup.keys())
+
+        for symptom in cleaned_symptoms:
+            sym_lower = symptom.lower()
+            matched_record = se_lookup.get(sym_lower)
+
+            # Fallback to close match for slight phrasing/spelling differences
+            if matched_record is None:
+                close = difflib.get_close_matches(sym_lower, se_keys, n=1, cutoff=0.82)
+                if close:
+                    matched_record = se_lookup[close[0]]
+
+            if matched_record:
+                matched_input_symptoms.add(symptom)
+                matches.append({
+                    "medicine": matched_drug,
+                    "input_symptom": symptom,
+                    "side_effect": matched_record["side_effect"],
+                    "frequency": matched_record["frequency"],
+                    "freq_lower": matched_record["freq_lower"],
+                    "freq_upper": matched_record["freq_upper"],
+                })
+
+    unmatched = [s for s in cleaned_symptoms if s not in matched_input_symptoms]
+
+    return {
+        "medicines_checked": medicines_checked,
+        "matches": matches,
+        "unmatched_symptoms": unmatched,
+    }
+
+
 def get_all_side_effect_terms(db_path: Path = DB_PATH) -> list[str]:
     """Returns all unique standardized side-effect names (useful for Student 2's rapidfuzz matching)."""
     conn = get_connection(db_path)
@@ -122,17 +225,3 @@ def get_all_side_effect_terms(db_path: Path = DB_PATH) -> list[str]:
     ).fetchall()
     conn.close()
     return [row["side_effect_name"] for row in rows]
-
-
-if __name__ == "__main__":
-    drug = input("Enter drug name (e.g., aspirin or asprin): ").strip()
-    data = get_side_effects(drug)
-
-    if not data["matched_drug"]:
-        print(f"No records found for '{drug}'.")
-    else:
-        if data["typo_corrected"]:
-            print(f"Typo detected: '{drug}' -> matched '{data['matched_drug']}'")
-        print(f"\nFound {data['count']} side effects for '{data['matched_drug']}' (showing first 20):\n")
-        for item in data["side_effects"][:20]:
-            print(f"- {item['side_effect']} (frequency: {item['frequency']})")
