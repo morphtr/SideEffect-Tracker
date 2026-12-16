@@ -113,21 +113,42 @@ void main() {
     expect(find.text('I feel dizzy'), findsOneWidget);
   });
 
-  testWidgets('Report screen shows alerts and the rules table', (tester) async {
+  testWidgets('Report uses the medicines and only warns for a red flag', (tester) async {
     await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
     await tester.pumpAndSettle();
+    await addMedicine(tester, 'Aspirin');
 
     await tester.tap(find.text('Report'));
     await tester.pumpAndSettle();
+    expect(find.text('Example note, your medicines'), findsOneWidget);
+    expect(find.text('Medicines: aspirin'), findsOneWidget);
+    // Adding a medicine must NOT end in "see a doctor" (bug of the demo).
+    expect(find.text('See a doctor now'), findsNothing);
+    // Dizziness is "infrequent" for aspirin in the fake backend -> rare.
+    expect(find.text('A rare side effect was found: tell your doctor or pharmacist.'),
+        findsOneWidget);
+
+    // The red-flag example is only shown when turned on.
+    await tester.tap(find.text('Add a red-flag example (chest pain)'));
+    await tester.pumpAndSettle();
     expect(find.text('Warning sign found: please see a doctor today.'), findsOneWidget);
     expect(find.text('See a doctor now'), findsOneWidget);
-    // The common one is further down the list: scroll to it.
-    await tester.scrollUntilVisible(find.text('Common side effect'), 200,
-        scrollable: find.byType(Scrollable).last);
-    expect(find.text('Common side effect'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Alert rules'));
     await tester.pumpAndSettle();
     expect(find.text('Alert rules'), findsWidgets);
+  });
+
+  testWidgets('Report falls back to example data without a server', (tester) async {
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: true)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Report'));
+    await tester.pumpAndSettle();
+    expect(find.text('Example data (no server)'), findsOneWidget);
+    expect(find.text('See a doctor now'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Common side effect'), 200,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.text('Common side effect'), findsOneWidget);
   });
 }

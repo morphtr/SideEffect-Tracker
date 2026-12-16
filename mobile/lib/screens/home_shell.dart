@@ -28,19 +28,28 @@ class _HomeShellState extends State<HomeShell> {
     return index == -1 ? 0 : index;
   }
 
-  late final List<Widget> _screens = [
-    MedicineListScreen(api: widget.api),
-    const DiaryScreen(),
-    const ReportScreen(),
-  ];
+  late final _medicines = MedicineListScreen(api: widget.api);
+  final _diary = const DiaryScreen();
+
+  /// The report is built again every time its tab is opened, so it always
+  /// uses the medicines the user has now.
+  int _reportVersion = 0;
 
   @override
   Widget build(BuildContext context) {
+    final screens = [
+      _medicines,
+      _diary,
+      ReportScreen(key: ValueKey(_reportVersion), api: widget.api),
+    ];
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: _screens),
+      body: IndexedStack(index: _currentIndex, children: screens),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
-        onDestinationSelected: (i) => setState(() => _currentIndex = i),
+        onDestinationSelected: (i) => setState(() {
+          if (i == 2 && _currentIndex != 2) _reportVersion++;
+          _currentIndex = i;
+        }),
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.medication_outlined),

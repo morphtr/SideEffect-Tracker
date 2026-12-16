@@ -73,9 +73,11 @@ void main() {
     });
   });
 
-  test('demo report shows every alert level once', () {
-    final levels = demoReport.symptoms.map((s) => alertFor(s).level).toSet();
-    expect(levels, AlertLevel.values.toSet());
-    expect(mostSerious(demoReport.symptoms), AlertLevel.seeDoctor);
+  test('demo report has no red flag unless the example is added', () {
+    expect(mostSerious(demoReport.symptoms), isNot(AlertLevel.seeDoctor));
+    final all = [...demoReport.symptoms, demoRedFlag];
+    // With the red-flag example every alert level appears.
+    expect(all.map((s) => alertFor(s).level).toSet(), AlertLevel.values.toSet());
+    expect(mostSerious(all), AlertLevel.seeDoctor);
   });
 }
