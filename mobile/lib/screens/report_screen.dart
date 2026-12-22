@@ -45,7 +45,7 @@ class ReportScreen extends StatefulWidget {
   /// The diary entry to open (newest if null).
   final String? initialEntryId;
 
-  /// Opens My Medicines / Symptom Diary (from the empty states).
+  /// Opens My Medicines / Daily Diary (from the empty states).
   final VoidCallback? onAddMedicine;
   final VoidCallback? onWriteNote;
 
@@ -215,14 +215,14 @@ class _ReportScreenState extends State<ReportScreen> {
       return [
         EmptyStateCard(
           icon: Icons.edit_note,
-          title: 'No symptoms recorded yet',
-          text: 'Record how you feel in the Symptom Diary. Your report appears here.',
+          title: 'No notes yet',
+          text: 'Write how you feel in the Daily Diary. Your report appears here.',
           action: widget.onWriteNote == null
               ? null
               : FilledButton.icon(
                   onPressed: widget.onWriteNote,
                   icon: const Icon(Icons.add),
-                  label: const Text('Record a symptom')),
+                  label: const Text('Write a note')),
         ),
       ];
     }
@@ -327,6 +327,9 @@ class _ReportScreenState extends State<ReportScreen> {
       byLevel.putIfAbsent(alertFor(s).level, () => []).add(s);
     }
     return [
+      Text('Is this symptom caused by my medicine?',
+          style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 12),
       ReportSummary(symptoms: symptoms),
       if (a.source != AnalysisSource.selected) ...[
         const SizedBox(height: 10),

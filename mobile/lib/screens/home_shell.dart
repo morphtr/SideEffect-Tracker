@@ -10,9 +10,9 @@ import 'feedback_screen.dart';
 import 'medicine_list_screen.dart';
 import 'more_screen.dart';
 import 'report_screen.dart';
-import 'search_screen.dart';
 
-/// Holds the 5 main screens: Search, Medicines, Diary, Reports, More.
+/// Holds the screens of the project brief: My Medicines, Daily Diary,
+/// Side Effect Report, and More (account, user testing, about).
 /// Phone: bottom navigation bar. Wide screen (tablet / browser): a dark
 /// side menu on the left. IndexedStack keeps each screen alive, so
 /// switching tabs does not lose what the user was typing.
@@ -43,13 +43,12 @@ class _Destination {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  static const _home = 0, _diaryTab = 2, _report = 3;
+  static const _medicinesTab = 0, _diaryTab = 1, _report = 2;
 
   static const _destinations = [
-    _Destination(Icons.search, Icons.search, 'Search'),
     _Destination(Icons.medication_outlined, Icons.medication, 'Medicines'),
     _Destination(Icons.edit_note_outlined, Icons.edit_note, 'Diary'),
-    _Destination(Icons.assignment_outlined, Icons.assignment, 'Reports'),
+    _Destination(Icons.assignment_outlined, Icons.assignment, 'Report'),
     _Destination(Icons.more_horiz, Icons.more_horiz, 'More'),
   ];
 
@@ -60,14 +59,10 @@ class _HomeShellState extends State<HomeShell> {
   late bool _reportOpened = _currentIndex == _report;
 
   /// Web demo only: ".../app/?tab=diary" opens the Diary tab directly.
-  /// On the phone there is no "?tab=", so the app starts on Home (0).
+  /// On the phone there is no "?tab=", so the app starts on My Medicines (0).
   static int _startTab() {
-    const tabs = ['home', 'medicines', 'diary', 'report', 'more'];
-    if (Uri.base.queryParameters['tab'] == 'search') return 0;
-    // (also accepts "reports")
-    if (Uri.base.queryParameters['tab'] == 'reports') return 3;
-    final index = tabs.indexOf(Uri.base.queryParameters['tab'] ?? '');
-    return index == -1 ? 0 : index;
+    const tabs = {'medicines': 0, 'diary': 1, 'report': 2, 'reports': 2, 'more': 3};
+    return tabs[Uri.base.queryParameters['tab']] ?? 0;
   }
 
   /// Week 4 demo in the menu: ".../app/?tab=report&example=1".
@@ -75,7 +70,6 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Home and Report are built again every time their tab is opened,
   /// so they always show the current medicines and notes.
-  int _homeVersion = 0;
   int _reportVersion = 0;
   int _diaryVersion = 0;
   int _medicinesVersion = 0;
@@ -118,9 +112,8 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _open(int index) => setState(() {
-        if (index == _home && _currentIndex != _home) _homeVersion++;
         if (index == _diaryTab && _currentIndex != _diaryTab) _diaryVersion++;
-        if (index == 1 && _currentIndex != 1) _medicinesVersion++;
+        if (index == _medicinesTab && _currentIndex != _medicinesTab) _medicinesVersion++;
         if (index == _report && _currentIndex != _report) {
           _reportVersion++;
           _reportEntryId = null; // opened from the menu: newest note
@@ -143,23 +136,19 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      SearchScreen(
-        key: ValueKey('home$_homeVersion'),
-        api: widget.api,
-        user: widget.user,
-        onOpenTab: _open,
-        onAnalyze: _analyze,
-        onSignOut: widget.onSignOut,
-      ),
       MedicineListScreen(
         key: const ValueKey('medicines'),
         api: widget.api,
         refreshToken: _medicinesVersion,
+        user: widget.user,
+        onWriteNote: () => _open(_diaryTab),
+        onAnalyze: _analyze,
+        onSignOut: widget.onSignOut,
       ),
       DiaryScreen(
         key: const ValueKey('diary'),
         onAnalyze: _analyze,
-        onAddMedicine: () => _open(1),
+        onAddMedicine: () => _open(_medicinesTab),
         refreshToken: _diaryVersion,
       ),
       if (_reportOpened)
@@ -168,8 +157,8 @@ class _HomeShellState extends State<HomeShell> {
           api: widget.api,
           userName: widget.user.name,
           initialEntryId: _reportEntryId,
-          onAddMedicine: () => _open(1),
-          onWriteNote: () => _open(2),
+          onAddMedicine: () => _open(_medicinesTab),
+          onWriteNote: () => _open(_diaryTab),
           exampleOnly: _exampleOnly,
         )
       else
@@ -205,7 +194,7 @@ class _HomeShellState extends State<HomeShell> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: const Color(0xFF353D3B)),
+              border: Border.all(color: const Color(0xFF333333)),
               boxShadow: const [
                 BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6)),
               ],
@@ -238,7 +227,7 @@ class _SideMenu extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelected;
 
-  static const _bg = Color(0xFF151A19); // a little lighter than the page
+  static const _bg = Color(0xFF181818); // a little lighter than the page
 
   @override
   Widget build(BuildContext context) {
@@ -263,7 +252,7 @@ class _SideMenu extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Material(
-                color: i == selected ? const Color(0xFF1B3528) : Colors.transparent,
+                color: i == selected ? const Color(0xFF1F3327) : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -272,7 +261,7 @@ class _SideMenu extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     child: Row(children: [
                       Icon(i == selected ? destinations[i].selectedIcon : destinations[i].icon,
-                          color: i == selected ? const Color(0xFF4FC38A) : Colors.white70,
+                          color: i == selected ? const Color(0xFF5CC98D) : Colors.white70,
                           size: 22),
                       const SizedBox(width: 14),
                       Text(destinations[i].label,

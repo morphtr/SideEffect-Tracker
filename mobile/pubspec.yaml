@@ -28,16 +28,16 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # Lexend (SIL Open Font License, assets/fonts/OFL.txt): a typeface designed
-  # for easy reading. Bundled so the app also works without internet.
+  # Inter (SIL Open Font License, assets/fonts/OFL-Inter.txt): a clean
+  # screen typeface. Bundled so the app also works without internet.
   fonts:
-    - family: Lexend
+    - family: Inter
       fonts:
-        - asset: assets/fonts/Lexend-400.ttf
+        - asset: assets/fonts/Inter-400.ttf
           weight: 400
-        - asset: assets/fonts/Lexend-500.ttf
+        - asset: assets/fonts/Inter-500.ttf
           weight: 500
-        - asset: assets/fonts/Lexend-600.ttf
+        - asset: assets/fonts/Inter-600.ttf
           weight: 600
-        - asset: assets/fonts/Lexend-700.ttf
+        - asset: assets/fonts/Inter-700.ttf
           weight: 700

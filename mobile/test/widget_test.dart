@@ -32,7 +32,7 @@ Future<void> startApp(WidgetTester tester,
   await const LocalStorage().acceptDisclaimer();
   await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: offline, gemini: gemini)));
   await tester.pumpAndSettle();
-  if (tab != 'Search') await openTab(tester, tab);
+  if (tab != 'Medicines') await openTab(tester, tab);
 }
 
 /// Closes the first-start "not medical advice" dialog.
@@ -60,8 +60,6 @@ Future<void> logSymptom(WidgetTester tester, {List<String> chips = const [], Str
     await tester.pump();
   }
   if (text.isNotEmpty) {
-    await tester.tap(find.text('Add details'));
-    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, text);
     await tester.pump();
   }
@@ -102,10 +100,10 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
     await acceptDisclaimer(tester);
-    expect(find.text('Hello, Mustafa'), findsOneWidget);
+    expect(find.text('No medicines yet'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Account'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'More');
+    expect(find.text('Mustafa Koçum'), findsOneWidget);
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
@@ -120,7 +118,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Before you start'), findsNothing); // only the first time
-    expect(find.text('Hello, Mustafa'), findsOneWidget);
+    expect(find.text('No medicines yet'), findsOneWidget);
   });
 
   testWidgets('Password is stored only as a hash', (tester) async {
@@ -137,13 +135,10 @@ void main() {
     await tester.pumpAndSettle();
     await acceptDisclaimer(tester);
 
+    // The app opens on My Medicines.
     expect(find.text('Demo Mode (sample data)'), findsOneWidget);
-    // Medicines and today's entry are there, so the next step is the report.
-    expect(nextStep('Check your side effect report'), findsOneWidget);
     // The sample chest-pain entry gives a safety warning at the top.
     expect(find.text('Important safety warning'), findsOneWidget);
-
-    await openTab(tester, 'Medicines');
     expect(find.text('2 medicines saved'), findsOneWidget);
     expect(find.text('Aspirin'), findsWidgets);
     expect(find.text('Ibuprofen'), findsWidgets);
@@ -177,37 +172,17 @@ void main() {
     expect(find.text('No medicines yet'), findsOneWidget);
   });
 
-  // ---------------- Search ----------------
+  // ---------------- Next step ----------------
 
-  testWidgets('Search: next step card, medicine search and recent searches', (tester) async {
-    await startApp(tester, tab: 'Search');
-    expect(find.text('What would you like to search?'), findsOneWidget);
-    expect(nextStep('Add your medicines'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextField), 'aspirin');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-    expect(find.text('Common Side Effects (1)'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text('Recent searches'), findsOneWidget);
-    expect(find.text('aspirin'), findsOneWidget);
-
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    await addMedicine(tester, 'Aspirin');
-    await openTab(tester, 'Search');
-    expect(nextStep("Log today's symptoms"), findsOneWidget);
-  });
-
-  testWidgets('My Medicines: Taken button fills the daily ring', (tester) async {
+  testWidgets('After adding a medicine, the next step leads to the Daily Diary', (tester) async {
     await startApp(tester);
+    expect(find.byKey(const ValueKey('next-step')), findsNothing);
     await addMedicine(tester, 'Aspirin');
-    expect(find.text('0%'), findsOneWidget);
-    await tester.tap(find.text('Mark taken'));
+    expect(nextStep("Next: write today's note"), findsOneWidget);
+    await tester.tap(find.text("Next: write today's note"));
     await tester.pumpAndSettle();
-    expect(find.text('100%'), findsOneWidget);
-    expect(find.text('Great, all medicines taken today!'), findsOneWidget);
+    expect(find.text('Daily Diary'), findsOneWidget);
+    expect(find.text('How do you feel today?'), findsOneWidget);
   });
 
   // ---------------- My Medicines (Weeks 2 and 5) ----------------
@@ -302,13 +277,13 @@ void main() {
     expect(find.text('No side-effect information found'), findsOneWidget);
   });
 
-  // ---------------- Symptom Diary ----------------
+  // ---------------- Daily Diary ----------------
 
   testWidgets('Diary: symptom buttons, Save and Analyze, previous symptoms', (tester) async {
     await startApp(tester);
     await addMedicine(tester, 'Aspirin');
     await openTab(tester, 'Diary');
-    expect(find.text('Choose at least one symptom or write a description.'), findsOneWidget);
+    expect(find.text('Write a note or choose at least one symptom.'), findsOneWidget);
     expect(find.text('Previous symptoms (0)'), findsOneWidget);
 
     await logSymptom(tester, chips: ['Headache']);
@@ -373,11 +348,11 @@ void main() {
   });
 
   testWidgets('Report guides the user when something is missing', (tester) async {
-    await startApp(tester, tab: 'Reports');
-    expect(find.text('No symptoms recorded yet'), findsOneWidget);
-    await tester.tap(find.text('Record a symptom'));
+    await startApp(tester, tab: 'Report');
+    expect(find.text('No notes yet'), findsOneWidget);
+    await tester.tap(find.text('Write a note'));
     await tester.pumpAndSettle();
-    expect(find.text('Symptom Diary'), findsWidgets);
+    expect(find.text('Daily Diary'), findsWidgets);
 
     await logSymptom(tester, chips: ['Headache']);
     expect(find.text('Add your medicines first'), findsOneWidget);
@@ -386,9 +361,7 @@ void main() {
   // ---------------- User Testing (Week 7) ----------------
 
   testWidgets('User Testing saves a real participant answer', (tester) async {
-    await startApp(tester, tab: 'Search');
-    await tester.tap(find.byTooltip('Account'));
-    await tester.pumpAndSettle();
+    await startApp(tester, tab: 'More');
     await tester.tap(find.text('User Testing'));
     await tester.pumpAndSettle();
 

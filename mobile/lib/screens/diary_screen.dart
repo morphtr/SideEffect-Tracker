@@ -205,13 +205,13 @@ class _DiaryScreenState extends State<DiaryScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Symptom Diary')),
+      appBar: AppBar(title: const Text('Daily Diary')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
               children: [
-                Text('Log a symptom in a few taps.',
+                Text('Write how you feel. The app checks it against your medicines.',
                     style: text.bodyMedium?.copyWith(color: AppColors.muted)),
                 const SizedBox(height: 16),
                 ..._buildForm(context),
@@ -329,7 +329,21 @@ class _DiaryScreenState extends State<DiaryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _label('How do you feel?'),
+            _label('How do you feel today?'),
+            TextField(
+              controller: _textCtrl,
+              minLines: 3,
+              maxLines: 6,
+              maxLength: 1000,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'Write a short note, e.g. "I feel dizzy and my stomach hurts"',
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text('Or tap your symptoms', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+            const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (label, term) in visible) _chip(label, term),
             ]),
@@ -427,18 +441,6 @@ class _DiaryScreenState extends State<DiaryScreen> {
                         ),
                       ),
                     ]),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _textCtrl,
-                      minLines: 2,
-                      maxLines: 5,
-                      maxLength: 1000,
-                      textCapitalization: TextCapitalization.sentences,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        hintText: 'Describe it in your own words (optional)',
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -450,7 +452,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(58),
           textStyle:
-              const TextStyle(fontFamily: 'Lexend', fontSize: 17, fontWeight: FontWeight.w600),
+              const TextStyle(fontFamily: 'Inter', fontSize: 17, fontWeight: FontWeight.w600),
         ),
         onPressed: _canSave ? _saveAndAnalyze : null,
         icon: const Icon(Icons.analytics_outlined),
@@ -459,7 +461,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
       if (!_canSave)
         Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text('Choose at least one symptom or write a description.',
+          child: Text('Write a note or choose at least one symptom.',
               textAlign: TextAlign.center, style: text.bodySmall?.copyWith(color: AppColors.muted)),
         ),
     ];
@@ -470,9 +472,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
     final when =
         isSameDay(_start, DateTime.now()) ? 'Today, ${formatTime(_start)}' : friendlyDate(_start);
     final parts = [
-      _medicine ?? 'Medicine, time, note',
+      _medicine ?? 'Related medicine and start time',
       if (_medicine != null) when,
-      if (_textCtrl.text.trim().isNotEmpty) 'note added',
     ];
     return parts.join(', ');
   }

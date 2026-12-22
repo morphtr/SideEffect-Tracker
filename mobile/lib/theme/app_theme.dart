@@ -4,15 +4,15 @@ import 'package:material_ui/material_ui.dart';
 class AppColors {
   AppColors._();
 
-  static const canvas = Color(0xFF0E1211); // page background (near black, a hint of green)
-  static const surface = Color(0xFF1A1F1E); // cards
-  static const raised = Color(0xFF252B29); // inputs, chips, the bottom bar
+  static const canvas = Color(0xFF111111); // page background (near black)
+  static const surface = Color(0xFF1E1E1E); // cards (neutral grey)
+  static const raised = Color(0xFF2A2A2A); // inputs, chips, the bottom bar
   static const ink = Color(0xFFF1F5F3); // main text
-  static const muted = Color(0xFF9AA7A3); // secondary text
-  static const line = Color(0xFF2E3533); // hairlines, outlines
-  static const teal = Color(0xFF4FC38A); // primary green: buttons, selection
+  static const muted = Color(0xFF9A9A9F); // secondary text
+  static const line = Color(0xFF333333); // hairlines, outlines
+  static const teal = Color(0xFF5CC98D); // primary green: buttons, selection
   static const onTeal = Color(0xFF0B1F15); // text on the green
-  static const tealSoft = Color(0xFF1B3528); // green-tinted backgrounds
+  static const tealSoft = Color(0xFF1F3327); // green-tinted backgrounds
   static const pine = Color(0xFF8BE0B4); // light green text / icons on tinted backgrounds
   static const mint = Color(0xFF8BE0B4); // accents
 
@@ -22,8 +22,8 @@ class AppColors {
   static const seriousSoft = Color(0xFF3A1E1C);
   static const rare = Color(0xFFF5A84A);
   static const rareSoft = Color(0xFF3A2A16);
-  static const common = Color(0xFF4FC38A);
-  static const commonSoft = Color(0xFF1B3528);
+  static const common = Color(0xFF5CC98D);
+  static const commonSoft = Color(0xFF1F3327);
   static const unknown = Color(0xFFA9B4B8);
   static const unknownSoft = Color(0xFF262D2F);
 }
@@ -31,13 +31,13 @@ class AppColors {
 /// Corner radii: big surfaces are rounder than small controls.
 class AppRadius {
   AppRadius._();
-  static const card = 22.0;
-  static const control = 14.0;
-  static const chip = 12.0;
+  static const card = 16.0;
+  static const control = 12.0;
+  static const chip = 10.0;
 }
 
 ThemeData buildAppTheme() {
-  const font = 'Lexend';
+  const font = 'Inter';
   final scheme =
       ColorScheme.fromSeed(seedColor: AppColors.teal, brightness: Brightness.dark).copyWith(
     primary: AppColors.teal,
@@ -71,7 +71,7 @@ ThemeData buildAppTheme() {
 
   final controlShape =
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control));
-  const buttonSize = Size(64, 54);
+  const buttonSize = Size(64, 50);
 
   return ThemeData(
     useMaterial3: true,
@@ -154,7 +154,7 @@ ThemeData buildAppTheme() {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: AppColors.raised,
-      indicatorColor: const Color(0xFF343C3A),
+      indicatorColor: const Color(0xFF3A3A3A),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       height: 70,

@@ -21,11 +21,11 @@ class AppLogo extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: const Color(0xFF1B3528),
+              color: const Color(0xFF1F3327),
               borderRadius: BorderRadius.circular(size * 0.3),
             ),
             child:
-                Icon(Icons.medication_rounded, size: size * 0.58, color: const Color(0xFF4FC38A)),
+                Icon(Icons.medication_rounded, size: size * 0.58, color: const Color(0xFF5CC98D)),
           ),
           Positioned(
             right: -size * 0.08,
@@ -33,10 +33,10 @@ class AppLogo extends StatelessWidget {
             child: Container(
               padding: EdgeInsets.all(size * 0.06),
               decoration: BoxDecoration(
-                color: const Color(0xFF4FC38A),
+                color: const Color(0xFF5CC98D),
                 shape: BoxShape.circle,
                 border: Border.all(
-                    color: dark ? const Color(0xFF0E1211) : const Color(0xFF151A19),
+                    color: dark ? const Color(0xFF111111) : const Color(0xFF181818),
                     width: size * 0.05),
               ),
               child: Icon(Icons.monitor_heart, size: size * 0.24, color: const Color(0xFF0B1F15)),

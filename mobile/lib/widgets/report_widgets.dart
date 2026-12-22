@@ -257,16 +257,41 @@ class ReportSummary extends StatelessWidget {
   }
 }
 
-/// Fixed note under every report: what the colours mean, and the limits.
+/// Fixed box under every report: where the data comes from, and the limits.
 class ReportNote extends StatelessWidget {
   const ReportNote({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      'Green does not mean harmless. This is not a diagnosis: do not stop or '
-      'change a medicine without asking your doctor.',
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.tealSoft.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.teal.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.verified_user, size: 18, color: AppColors.teal),
+            const SizedBox(width: 8),
+            Text('Sources', style: text.titleSmall),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+              'SIDER 4.1 side-effect database, openFDA adverse-event reports, and Gemini AI '
+              '(reads your note).',
+              style: text.bodySmall),
+          const SizedBox(height: 8),
+          Text(
+            'For information only, not a diagnosis. Green does not mean harmless. Do not stop '
+            'or change a medicine without asking your doctor.',
+            style: text.bodySmall?.copyWith(color: AppColors.muted),
+          ),
+        ],
+      ),
     );
   }
 }
