@@ -1,3 +1,4 @@
+import '../models/diary_entry.dart';
 import '../models/report.dart';
 import '../services/api_client.dart';
 
@@ -15,8 +16,9 @@ import '../services/api_client.dart';
 /// asks POST /check-side-effects, which needs no Gemini. The report then
 /// says so clearly.
 
-/// Where the symptoms came from.
-enum AnalysisSource { gemini, offline }
+/// Where the symptoms of the description came from.
+/// [selected] = there was no description, only the symptom buttons.
+enum AnalysisSource { gemini, offline, selected }
 
 /// One symptom found in the note: the user's words + the SIDER term.
 class FoundSymptom {
@@ -43,23 +45,59 @@ class NoteAnalysis {
 }
 
 /// Results stay while the app is open, so Gemini is not asked again for the
-/// same note. Key: note id + medicines.
+/// same entry. Key: entry id + medicines.
 final _cache = <String, NoteAnalysis>{};
 
 String _key(String entryId, List<String> medicines) => '$entryId|${medicines.join(',')}';
 
-/// The analysis of a note, from the cache or from the backend.
-Future<NoteAnalysis> analyzeEntry(
-    ApiClient api, String entryId, List<String> medicines, String note,
+/// The analysis of a diary entry, from the cache or from the backend.
+///
+/// * The symptom buttons are SIDER terms already: they go straight to
+///   POST /check-side-effects.
+/// * The description (if any) goes to POST /analyze-note, where Gemini finds
+///   the symptoms (offline word list if Gemini is not available).
+/// Both results are joined into one report.
+Future<NoteAnalysis> analyzeEntry(ApiClient api, DiaryEntry entry, List<String> medicines,
     {bool force = false}) async {
-  final key = _key(entryId, medicines);
+  final key = _key(entry.id, medicines);
   if (!force && _cache.containsKey(key)) return _cache[key]!;
-  final result = await analyzeNote(api, medicines, note);
+
+  NoteAnalysis? fromText;
+  if (entry.text.trim().isNotEmpty) {
+    fromText = await analyzeNote(api, medicines, entry.text);
+  }
+  final already = {
+    for (final s in fromText?.report.symptoms ?? <SymptomResult>[])
+      (s.term ?? s.text).toLowerCase(),
+  };
+  final buttons = [
+    for (final t in entry.symptoms)
+      if (!already.contains(t.toLowerCase())) t,
+  ];
+  NoteAnalysis? fromButtons;
+  if (buttons.isNotEmpty) {
+    final json = await api.checkSideEffects(medicines, buttons);
+    fromButtons = _build(AnalysisSource.selected,
+        [for (final t in buttons) FoundSymptom(t, t, 'selected')], json);
+  }
+
+  final result = NoteAnalysis(
+    source: fromText?.source ?? AnalysisSource.selected,
+    found: [...?fromButtons?.found, ...?fromText?.found],
+    report: Report(symptoms: [
+      ...?fromButtons?.report.symptoms,
+      ...?fromText?.report.symptoms,
+    ]),
+    medicinesNotFound: {
+      ...?fromButtons?.medicinesNotFound,
+      ...?fromText?.medicinesNotFound,
+    }.toList(),
+  );
   _cache[key] = result;
   return result;
 }
 
-/// The newest cached analysis of a note (any medicines), or null.
+/// The newest cached analysis of an entry (any medicines), or null.
 NoteAnalysis? cachedAnalysis(String entryId) {
   NoteAnalysis? found;
   _cache.forEach((k, v) {

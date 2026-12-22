@@ -4,11 +4,14 @@ import '../logic/alert_rules.dart';
 import '../models/drug_info.dart';
 import '../models/medicine.dart';
 import '../services/api_client.dart';
+import '../utils/date_format.dart';
+import '../widgets/report_widgets.dart';
 
-/// WEEK 5 — Real data from the backend: all known side effects of one
-/// medicine (SIDER), coloured as common / rare with the Week 4 rules.
+/// WEEK 5 — Real data from the backend: the known side effects of one
+/// medicine (SIDER 4.1), split into Common and Rare with the alert rules.
 class MedicineDetailScreen extends StatefulWidget {
-  const MedicineDetailScreen({super.key, required this.medicine, required this.api});
+  const MedicineDetailScreen(
+      {super.key, required this.medicine, required this.api});
 
   final Medicine medicine;
   final ApiClient api;
@@ -42,18 +45,29 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return _Message(
-              icon: Icons.cloud_off_outlined,
-              text: '${snapshot.error}',
-              onRetry: _retry,
-            );
+            return ListView(padding: const EdgeInsets.all(16), children: [
+              EmptyStateCard(
+                icon: Icons.cloud_off_outlined,
+                title: 'Could not load side effects',
+                text: '${snapshot.error}',
+                action: OutlinedButton(
+                    onPressed: _retry, child: const Text('Try again')),
+              ),
+            ]);
           }
           final info = snapshot.data;
-          if (info == null) {
-            return const _Message(
-              icon: Icons.search_off,
-              text: 'This medicine is not in the drug database.',
-            );
+          if (info == null || info.sideEffects.isEmpty) {
+            return ListView(padding: const EdgeInsets.all(16), children: [
+              _MedicineHeader(medicine: widget.medicine),
+              const SizedBox(height: 12),
+              EmptyStateCard(
+                icon: Icons.search_off,
+                title: 'No side-effect information found',
+                text: 'The SIDER 4.1 drug database has no side-effect data for '
+                    '"${widget.medicine.name}". This does not mean it has no side '
+                    'effects: ask your pharmacist.',
+              ),
+            ]);
           }
           return _buildList(info);
         },
@@ -62,178 +76,142 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
   }
 
   Widget _buildList(DrugInfo info) {
-    final shown = info.sideEffects
-        .where((e) => e.name.toLowerCase().contains(_filter.toLowerCase()))
+    bool matches(KnownSideEffect e) =>
+        e.name.toLowerCase().contains(_filter.toLowerCase());
+    List<KnownSideEffect> inClass(FrequencyClass c) => info.sideEffects
+        .where((e) =>
+            classifyFrequency(e.toMatch(info.matchedDrug)) == c && matches(e))
         .toList();
-    final common = info.sideEffects
-        .where((e) => classifyFrequency(e.toMatch(info.matchedDrug)) == FrequencyClass.common)
-        .length;
+    final common = inClass(FrequencyClass.common);
+    final rare = inClass(FrequencyClass.rare);
+    final unknown = inClass(FrequencyClass.unknown);
 
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${info.count} known side effects of ${info.matchedDrug} '
-                '($common common). Source: SIDER 4.1',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              FrequencyChart(info: info),
-              const SizedBox(height: 8),
-              TextField(
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Search, e.g. nausea',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onChanged: (v) => setState(() => _filter = v.trim()),
-              ),
-            ],
+        _MedicineHeader(medicine: widget.medicine),
+        const SizedBox(height: 12),
+        Text('${info.count} known side effects of ${info.matchedDrug}. '
+            'Source: SIDER 4.1 drug database.'),
+        const SizedBox(height: 10),
+        TextField(
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            hintText: 'Search, e.g. nausea',
+            isDense: true,
           ),
+          onChanged: (v) => setState(() => _filter = v.trim()),
         ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.only(bottom: 24),
-            itemCount: shown.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
-            itemBuilder: (context, i) {
-              final e = shown[i];
-              return ListTile(
-                dense: true,
-                title: Text(e.name),
-                trailing: _FrequencyChip(
-                  label: e.frequency,
-                  kind: classifyFrequency(e.toMatch(info.matchedDrug)),
-                ),
-              );
-            },
-          ),
+        const SizedBox(height: 12),
+        _Section(
+          level: AlertLevel.common,
+          title: 'Common Side Effects',
+          subtitle: '1 or more in 100 people',
+          effects: common,
+          initiallyExpanded: true,
+        ),
+        _Section(
+          level: AlertLevel.rare,
+          title: 'Rare Side Effects',
+          subtitle: 'Less than 1 in 100 people',
+          effects: rare,
+          initiallyExpanded: true,
+        ),
+        _Section(
+          level: AlertLevel.unknown,
+          title: 'Frequency not known',
+          subtitle: 'Reported, but the database does not say how often',
+          effects: unknown,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Not everyone gets these side effects. Do not stop or change a medicine '
+          'without asking your doctor.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );
   }
 }
 
-class _FrequencyChip extends StatelessWidget {
-  const _FrequencyChip({required this.label, required this.kind});
+class _MedicineHeader extends StatelessWidget {
+  const _MedicineHeader({required this.medicine});
 
-  final String label;
-  final FrequencyClass kind;
+  final Medicine medicine;
 
   @override
   Widget build(BuildContext context) {
-    final color = switch (kind) {
-      FrequencyClass.common => const Color(0xFF2E7D32),
-      FrequencyClass.rare => const Color(0xFFEF6C00),
-      FrequencyClass.unknown => const Color(0xFF757575),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(label, style: TextStyle(color: color, fontSize: 12)),
-    );
+    final parts = [
+      if (medicine.dose != null) medicine.dose!,
+      if (medicine.time != null) 'Take at ${medicine.time}',
+      if (medicine.startDate != null)
+        'Started ${formatDate(medicine.startDate!)}',
+    ];
+    if (parts.isEmpty) return const SizedBox.shrink();
+    return Text(parts.join(' · '),
+        style: Theme.of(context).textTheme.titleSmall);
   }
 }
 
-class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.text, this.onRetry});
+/// A coloured, foldable list of side effects of one frequency class.
+class _Section extends StatelessWidget {
+  const _Section({
+    required this.level,
+    required this.title,
+    required this.subtitle,
+    required this.effects,
+    this.initiallyExpanded = false,
+  });
 
-  final IconData icon;
-  final String text;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 56, color: Theme.of(context).colorScheme.outline),
-            const SizedBox(height: 12),
-            Text(text, textAlign: TextAlign.center),
-            if (onRetry != null) ...[
-              const SizedBox(height: 12),
-              OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-
-/// Week 6: how the side effects of a medicine split into common / rare /
-/// frequency unknown (the same classes the alert rules use).
-class FrequencyChart extends StatelessWidget {
-  const FrequencyChart({super.key, required this.info});
-
-  final DrugInfo info;
+  final AlertLevel level;
+  final String title;
+  final String subtitle;
+  final List<KnownSideEffect> effects;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
-    final counts = {for (final c in FrequencyClass.values) c: 0};
-    for (final e in info.sideEffects) {
-      final c = classifyFrequency(e.toMatch(info.matchedDrug));
-      counts[c] = counts[c]! + 1;
-    }
-    const colors = {
-      FrequencyClass.common: Color(0xFF2E7D32),
-      FrequencyClass.rare: Color(0xFFEF6C00),
-      FrequencyClass.unknown: Color(0xFF90A4AE),
-    };
-    const labels = {
-      FrequencyClass.common: 'Common (1%+)',
-      FrequencyClass.rare: 'Rare (< 1%)',
-      FrequencyClass.unknown: 'Frequency unknown',
-    };
-    final total = info.sideEffects.length;
-    if (total == 0) return const SizedBox.shrink();
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            for (final c in FrequencyClass.values)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
+    final style = styleFor(level);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: style.background,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: initiallyExpanded,
+            leading: Icon(style.icon, color: style.color),
+            title: Text('$title (${effects.length})',
+                style: TextStyle(
+                    color: style.color,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 17)),
+            subtitle: Text(subtitle),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            children: [
+              if (effects.isEmpty)
+                const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('None found in the database.'))
+              else
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
-                    SizedBox(
-                        width: 130,
-                        child: Text(labels[c]!, style: Theme.of(context).textTheme.bodySmall)),
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: counts[c]! / total,
-                          minHeight: 12,
-                          color: colors[c],
-                          backgroundColor: colors[c]!.withValues(alpha: 0.12),
-                        ),
+                    for (final e in effects)
+                      Chip(
+                        backgroundColor: Colors.white,
+                        label: Text(
+                            e.frequency == 'unknown' || e.frequency.isEmpty
+                                ? e.name
+                                : '${e.name} (${e.frequency})'),
                       ),
-                    ),
-                    SizedBox(
-                        width: 44,
-                        child: Text('${counts[c]}',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(fontWeight: FontWeight.w600))),
                   ],
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

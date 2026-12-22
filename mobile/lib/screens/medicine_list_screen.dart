@@ -6,9 +6,10 @@ import '../models/medicine.dart';
 import '../services/api_client.dart';
 import '../services/local_storage.dart';
 import '../utils/date_format.dart';
+import '../widgets/report_widgets.dart';
 import 'medicine_detail_screen.dart';
 
-/// WEEK 2 — Medicine list screen: add / delete medicines.
+/// WEEK 2 — Medicine list: add, edit and delete medicines.
 /// WEEK 5 — Connected to the backend: every new medicine is checked in the
 /// SIDER database (spelling is corrected), and tapping a medicine shows its
 /// real known side effects.
@@ -17,8 +18,7 @@ class MedicineListScreen extends StatefulWidget {
 
   final ApiClient api;
 
-  /// Changes every time the tab is opened: reload (e.g. "taken" was
-  /// changed on the Home screen).
+  /// Changes every time the tab is opened: reload.
   final int refreshToken;
 
   @override
@@ -28,7 +28,6 @@ class MedicineListScreen extends StatefulWidget {
 class _MedicineListScreenState extends State<MedicineListScreen> {
   final _storage = const LocalStorage();
   List<Medicine> _medicines = [];
-  Set<String> _taken = {}; // ids taken today
   bool _loading = true;
 
   @override
@@ -45,11 +44,9 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
 
   Future<void> _load() async {
     final meds = await _storage.loadMedicines();
-    final taken = await _storage.loadTaken(DateTime.now());
     if (!mounted) return;
     setState(() {
       _medicines = meds;
-      _taken = taken;
       _loading = false;
     });
   }
@@ -65,32 +62,41 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
   /// Puts a new or changed medicine in the list, sorted by name.
   void _putInList(Medicine medicine) {
     setState(() {
-      _medicines.removeWhere((m) => m.id == medicine.id);
-      _medicines.add(medicine);
-      _medicines.sort(
-          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      final index = _medicines.indexWhere((m) => m.id == medicine.id);
+      if (index == -1) {
+        _medicines.add(medicine);
+      } else {
+        _medicines[index] = medicine;
+      }
+      _medicines.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     });
     _save();
   }
 
-  Future<void> _addMedicine() async {
-    // Block duplicates by the typed name AND by the SIDER name
-    // ("asprin" and "Aspirin" are the same medicine).
-    final existing = {
-      for (final m in _medicines) ...[
-        m.name.toLowerCase(),
-        if (m.matchedDrug != null) m.matchedDrug!.toLowerCase(),
-      ],
-    };
+  /// Names already in the list (typed name and SIDER name), to block
+  /// duplicates. [except] = the medicine being edited.
+  Set<String> _existingNames({Medicine? except}) => {
+        for (final m in _medicines)
+          if (m.id != except?.id) ...[
+            m.name.toLowerCase(),
+            if (m.matchedDrug != null) m.matchedDrug!.toLowerCase(),
+          ],
+      };
+
+  Future<void> _addOrEdit([Medicine? old]) async {
     final medicine = await showDialog<Medicine>(
       context: context,
-      builder: (_) => AddMedicineDialog(existingNames: existing, api: widget.api),
+      builder: (_) => MedicineDialog(
+        existingNames: _existingNames(except: old),
+        api: widget.api,
+        medicine: old,
+      ),
     );
-    if (medicine == null) return; // user pressed Cancel
+    if (medicine == null) return; // Cancel
 
     _putInList(medicine);
     if (!medicine.isChecked) {
-      _showMessage('${medicine.name} added without checking (server offline).');
+      _showMessage('${medicine.name} saved without checking (server offline).');
     }
   }
 
@@ -108,12 +114,6 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
     } on ApiException catch (e) {
       if (mounted) _showMessage(e.message);
     }
-  }
-
-  /// Week 6: "Mark taken" for today (tap again to undo).
-  void _toggleTaken(Medicine m) {
-    setState(() => _taken.contains(m.id) ? _taken.remove(m.id) : _taken.add(m.id));
-    _storage.saveTaken(DateTime.now(), _taken);
   }
 
   void _openDetails(Medicine m) {
@@ -136,8 +136,7 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
           action: SnackBarAction(
             label: 'UNDO',
             onPressed: () {
-              setState(() => _medicines.insert(
-                  min(index, _medicines.length), medicine));
+              setState(() => _medicines.insert(min(index, _medicines.length), medicine));
               _save();
             },
           ),
@@ -145,158 +144,152 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
       );
   }
 
-  /// "09:00 · 500 mg · aspirin · 70 known side effects" or "Not checked yet".
-  String _subtitle(Medicine m) {
-    final parts = <String>[
-      if (m.time != null) m.time!,
-      if (m.dose != null && m.dose!.isNotEmpty) m.dose!,
-      if (m.isChecked && m.matchedDrug!.toLowerCase() != m.name.toLowerCase())
-        'SIDER: ${m.matchedDrug}',
-      if (m.isChecked) '${m.sideEffectCount ?? 0} known side effects',
-      if (!m.isChecked) 'Not checked yet - tap to check',
-    ];
-    return parts.isEmpty ? 'Added ${formatDate(m.addedAt)}' : parts.join(' · ');
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('My Medicines')),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _addMedicine,
-        icon: const Icon(Icons.add),
-        label: const Text('Add medicine'),
-      ),
+      floatingActionButton: _medicines.isEmpty
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _addOrEdit,
+              icon: const Icon(Icons.add),
+              label: const Text('Add medicine'),
+            ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _medicines.isEmpty
-              ? const _EmptyState()
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-                  itemCount: _medicines.length + 1,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          'Taken today: ${_medicines.where((m) => _taken.contains(m.id)).length}'
-                          ' of ${_medicines.length}. Tap a medicine to see its real side effects.',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      );
-                    }
-                    final m = _medicines[index - 1];
-                    final taken = _taken.contains(m.id);
-                    return Dismissible(
-                      key: ValueKey(m.id),
-                      direction: DismissDirection.endToStart,
-                      background: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: const Icon(Icons.delete_outline),
-                      ),
-                      onDismissed: (_) => _deleteMedicine(m),
-                      child: Card(
-                        margin: const EdgeInsets.symmetric(vertical: 4),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                          leading: CircleAvatar(
-                            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                            child: Icon(
-                                m.isChecked ? Icons.medication : Icons.cloud_off_outlined,
-                                color: Theme.of(context).colorScheme.primary),
-                          ),
-                          title: Text(m.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: Text(_subtitle(m)),
-                          onTap: () => m.isChecked ? _openDetails(m) : _checkAgain(m),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              taken
-                                  ? FilledButton.tonalIcon(
-                                      onPressed: () => _toggleTaken(m),
-                                      icon: const Icon(Icons.check, size: 18),
-                                      label: const Text('Taken'),
-                                    )
-                                  : OutlinedButton(
-                                      onPressed: () => _toggleTaken(m),
-                                      child: const Text('Mark taken'),
-                                    ),
-                              IconButton(
-                                tooltip: 'Delete',
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () => _deleteMedicine(m),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+              children: [
+                if (_medicines.isEmpty)
+                  EmptyStateCard(
+                    icon: Icons.medication_outlined,
+                    title: 'No medicines yet',
+                    text: 'Step 1: add the medicines you take. The app uses them '
+                        'to check your symptoms.',
+                    action: FilledButton.icon(
+                      onPressed: _addOrEdit,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add medicine'),
+                    ),
+                  )
+                else ...[
+                  Text('Tap a medicine to see its common and rare side effects.',
+                      style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 8),
+                  for (final m in _medicines) _medicineCard(m),
+                ],
+              ],
+            ),
     );
   }
-}
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.medication_outlined,
-                size: 64, color: Theme.of(context).colorScheme.outline),
-            const SizedBox(height: 16),
-            const Text('No medicines yet',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap "Add medicine" to add the medicines you are taking.',
-              textAlign: TextAlign.center,
-            ),
-          ],
+  Widget _medicineCard(Medicine m) {
+    final scheme = Theme.of(context).colorScheme;
+    final details = [
+      if (m.dose != null && m.dose!.isNotEmpty) (Icons.medication_liquid_outlined, m.dose!),
+      if (m.time != null) (Icons.schedule, 'Take at ${m.time}'),
+      if (m.startDate != null) (Icons.event, 'Started ${formatDate(m.startDate!)}'),
+    ];
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => m.isChecked ? _openDetails(m) : _checkAgain(m),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: scheme.primaryContainer,
+                child: Icon(m.isChecked ? Icons.medication : Icons.cloud_off_outlined,
+                    color: scheme.primary),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(m.name,
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    for (final (icon, text) in details)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Row(children: [
+                          Icon(icon, size: 16, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 6),
+                          Expanded(child: Text(text)),
+                        ]),
+                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      m.isChecked
+                          ? 'View side effects'
+                          : 'Not checked yet (server offline). Tap to check.',
+                      style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Edit',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => _addOrEdit(m),
+              ),
+              IconButton(
+                tooltip: 'Delete',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _deleteMedicine(m),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Dialog with a small form. Returns a new [Medicine] or null (cancel).
-/// Week 5: before closing, the name is checked on the backend.
-class AddMedicineDialog extends StatefulWidget {
-  const AddMedicineDialog({
+/// Add / edit form. Returns the [Medicine] or null (Cancel).
+/// Week 5: a new or changed name is checked on the backend before closing.
+class MedicineDialog extends StatefulWidget {
+  const MedicineDialog({
     super.key,
     required this.existingNames,
     required this.api,
+    this.medicine,
   });
 
   /// Lower-case names already in the list, to block duplicates.
   final Set<String> existingNames;
   final ApiClient api;
 
+  /// The medicine to edit (null = add a new one).
+  final Medicine? medicine;
+
   @override
-  State<AddMedicineDialog> createState() => _AddMedicineDialogState();
+  State<MedicineDialog> createState() => _MedicineDialogState();
 }
 
-class _AddMedicineDialogState extends State<AddMedicineDialog> {
+class _MedicineDialogState extends State<MedicineDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _nameCtrl = TextEditingController();
-  final _doseCtrl = TextEditingController();
-  TimeOfDay? _time; // Week 6: when to take it (optional)
+  late final _nameCtrl = TextEditingController(text: widget.medicine?.name);
+  late final _doseCtrl = TextEditingController(text: widget.medicine?.dose);
+  late TimeOfDay? _time = _parseTime(widget.medicine?.time);
+  late DateTime? _startDate = widget.medicine?.startDate;
 
   bool _checking = false; // waiting for the server
-  bool _offline = false; // server not reachable -> allow "Add anyway"
+  bool _offline = false; // server not reachable -> allow "Save anyway"
   String? _serverError; // e.g. "not found in the drug database"
+
+  bool get _editing => widget.medicine != null;
+
+  static TimeOfDay? _parseTime(String? t) {
+    if (t == null) return null;
+    final parts = t.split(':');
+    return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+  }
 
   @override
   void dispose() {
@@ -315,18 +308,20 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
     return _serverError;
   }
 
-  Medicine _newMedicine(String name, {String? matchedDrug, int? count}) {
+  Medicine _result(String name, {String? matchedDrug, int? count}) {
     final dose = _doseCtrl.text.trim();
+    final old = widget.medicine;
     return Medicine(
-      id: newId(),
+      id: old?.id ?? newId(),
       name: name,
       dose: dose.isEmpty ? null : dose,
-      addedAt: DateTime.now(),
+      addedAt: old?.addedAt ?? DateTime.now(),
       matchedDrug: matchedDrug,
       sideEffectCount: count,
       time: _time == null
           ? null
           : '${_time!.hour.toString().padLeft(2, '0')}:${_time!.minute.toString().padLeft(2, '0')}',
+      startDate: _startDate,
     );
   }
 
@@ -339,14 +334,33 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
     if (picked != null) setState(() => _time = picked);
   }
 
+  Future<void> _pickStartDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate ?? now,
+      firstDate: DateTime(now.year - 10),
+      lastDate: now,
+      helpText: 'When did you start taking it?',
+    );
+    if (picked != null) setState(() => _startDate = picked);
+  }
+
   Future<void> _submit() async {
     setState(() => _serverError = null);
     if (!_formKey.currentState!.validate()) return;
     final typed = _nameCtrl.text.trim();
+    final old = widget.medicine;
 
-    // Server was offline and the user pressed "Add anyway".
+    // Editing without changing the name: no need to ask the server again.
+    if (old != null && typed.toLowerCase() == old.name.toLowerCase()) {
+      Navigator.of(context)
+          .pop(_result(old.name, matchedDrug: old.matchedDrug, count: old.sideEffectCount));
+      return;
+    }
+    // Server was offline and the user pressed "Save anyway".
     if (_offline) {
-      Navigator.of(context).pop(_newMedicine(typed));
+      Navigator.of(context).pop(_result(typed));
       return;
     }
 
@@ -367,9 +381,7 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
         final name = info.typoCorrected
             ? info.matchedDrug[0].toUpperCase() + info.matchedDrug.substring(1)
             : typed;
-        Navigator.of(context).pop(
-          _newMedicine(name, matchedDrug: info.matchedDrug, count: info.count),
-        );
+        Navigator.of(context).pop(_result(name, matchedDrug: info.matchedDrug, count: info.count));
         return;
       }
       setState(() => _checking = false);
@@ -386,51 +398,59 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add medicine'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _nameCtrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Medicine name *',
-                hintText: 'e.g. Aspirin',
-                errorMaxLines: 3, // long server messages must not be cut
+      title: Text(_editing ? 'Edit medicine' : 'Add medicine'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _nameCtrl,
+                autofocus: !_editing,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Medicine name *',
+                  hintText: 'e.g. Aspirin',
+                  errorMaxLines: 3, // long server messages must not be cut
+                ),
+                validator: _validateName,
+                textInputAction: TextInputAction.next,
               ),
-              validator: _validateName,
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _doseCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Dose (optional)',
-                hintText: 'e.g. 500 mg, twice a day',
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _doseCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Dose (optional)',
+                  hintText: 'e.g. 500 mg, twice a day',
+                ),
+                onFieldSubmitted: (_) => _submit(),
               ),
-              onFieldSubmitted: (_) => _submit(),
-            ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
                 onPressed: _pickTime,
                 icon: const Icon(Icons.schedule, size: 18),
                 label: Text(_time == null ? 'Time (optional)' : 'Take at ${_time!.format(context)}'),
               ),
-            ),
-            if (_offline) ...[
-              const SizedBox(height: 16),
-              Text(
-                'Cannot reach the server, so the name cannot be checked. '
-                'You can add it now and check it later.',
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _pickStartDate,
+                icon: const Icon(Icons.event, size: 18),
+                label: Text(_startDate == null
+                    ? 'Start date (optional)'
+                    : 'Started ${formatDate(_startDate!)}'),
               ),
+              if (_offline) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Cannot reach the server, so the name cannot be checked. '
+                  'You can save it now and check it later.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [
@@ -446,7 +466,7 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(_offline ? 'Add anyway' : 'Add'),
+              : Text(_offline ? 'Save anyway' : (_editing ? 'Save' : 'Add')),
         ),
       ],
     );

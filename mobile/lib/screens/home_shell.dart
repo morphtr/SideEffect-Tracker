@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/local_storage.dart';
 import '../widgets/app_logo.dart';
 import 'diary_screen.dart';
+import 'feedback_screen.dart';
 import 'home_screen.dart';
 import 'medicine_list_screen.dart';
 import 'report_screen.dart';
@@ -47,7 +48,7 @@ class _HomeShellState extends State<HomeShell> {
     _Destination(Icons.home_outlined, Icons.home, 'Home'),
     _Destination(Icons.medication_outlined, Icons.medication, 'Medicines'),
     _Destination(Icons.edit_note_outlined, Icons.edit_note, 'Diary'),
-    _Destination(Icons.assessment_outlined, Icons.assessment, 'Report'),
+    _Destination(Icons.assignment_outlined, Icons.assignment, 'Reports'),
   ];
 
   int _currentIndex = _startTab();
@@ -60,6 +61,8 @@ class _HomeShellState extends State<HomeShell> {
   /// On the phone there is no "?tab=", so the app starts on Home (0).
   static int _startTab() {
     const tabs = ['home', 'medicines', 'diary', 'report'];
+    // (also accepts "reports")
+    if (Uri.base.queryParameters['tab'] == 'reports') return 3;
     final index = tabs.indexOf(Uri.base.queryParameters['tab'] ?? '');
     return index == -1 ? 0 : index;
   }
@@ -95,8 +98,9 @@ class _HomeShellState extends State<HomeShell> {
         content: const Text(
           'SideEffect Tracker is an educational prototype made by students. '
           'It is NOT medical advice and cannot diagnose anything.\n\n'
-          'The side-effect data comes from SIDER 4.1 and openFDA; symptoms are '
-          'found by an AI model and can be wrong. Always ask a doctor or '
+          'The side-effect data comes from SIDER 4.1 and openFDA; symptoms in '
+          'your descriptions are read by an AI model and can be wrong. The app '
+          'never tells you to stop or change a medicine: always ask a doctor or '
           'pharmacist. In an emergency call 112.',
         ),
         actions: [
@@ -122,7 +126,10 @@ class _HomeShellState extends State<HomeShell> {
         _currentIndex = index;
       });
 
-  /// "Analyze" in the diary or on Home: open the report for that note.
+  void _openFeedback() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const FeedbackScreen()));
+
+  /// "Save and Analyze" / "View report": open the report for that entry.
   void _analyze(DiaryEntry entry) => setState(() {
         _reportEntryId = entry.id;
         _reportVersion++;
@@ -138,6 +145,7 @@ class _HomeShellState extends State<HomeShell> {
         user: widget.user,
         onOpenTab: _open,
         onAnalyze: _analyze,
+        onOpenFeedback: _openFeedback,
         onSignOut: widget.onSignOut,
       ),
       MedicineListScreen(
@@ -148,6 +156,7 @@ class _HomeShellState extends State<HomeShell> {
       DiaryScreen(
         key: const ValueKey('diary'),
         onAnalyze: _analyze,
+        onAddMedicine: () => _open(1),
         refreshToken: _diaryVersion,
       ),
       if (_reportOpened)

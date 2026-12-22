@@ -183,11 +183,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                         child: CircularProgressIndicator(strokeWidth: 2))
                                     : Text(_signUp ? 'Create account' : 'Sign in'),
                               ),
-                              const SizedBox(height: 6),
-                              TextButton.icon(
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(vertical: 14)),
                                 onPressed: _busy ? null : () => _run(widget.auth.signInDemo),
                                 icon: const Icon(Icons.play_circle_outline),
-                                label: const Text('Use demo account'),
+                                label: const Text('Try Demo Mode (sample data)'),
                               ),
                             ],
                           ),

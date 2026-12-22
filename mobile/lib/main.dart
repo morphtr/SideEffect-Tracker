@@ -15,24 +15,27 @@ class SideEffectTrackerApp extends StatelessWidget {
   /// Connection to the backend (tests pass a fake one).
   final ApiClient api;
 
-  static const seed = Color(0xFF00897B);
+  static const seed = Color(0xFF14A79A); // turquoise
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: seed);
+    final scheme = ColorScheme.fromSeed(seedColor: seed).copyWith(
+      primary: const Color(0xFF0F7A70), // dark turquoise / green
+      primaryContainer: const Color(0xFFD5F3EF),
+    );
     return MaterialApp(
       title: 'SideEffect Tracker',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: scheme,
         useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF4F8F7),
+        scaffoldBackgroundColor: const Color(0xFFF5FAF9),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF4F8F7),
+          backgroundColor: Color(0xFFF5FAF9),
           surfaceTintColor: Colors.transparent,
           centerTitle: false,
           titleTextStyle: TextStyle(
-              fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFF1C2B2A)),
+              fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF0F2E2B)),
         ),
         cardTheme: CardThemeData(
           elevation: 0,

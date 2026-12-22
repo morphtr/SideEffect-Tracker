@@ -1,48 +1,68 @@
 import '../models/report.dart';
 
-/// WEEK 4 — Alert rules (the same rules are written as a table in
-/// docs/alert_rules.md).
+/// Alert rules: how each symptom of a diary entry is shown on the report.
+/// (The same rules are written as a table in docs/alert_rules.md.)
 ///
-/// The rules are checked from top to bottom; the first one that fits wins:
+/// HOW OFTEN (frequency, from the SIDER 4.1 database) and HOW SERIOUS
+/// (seriousness, from fixed safety rules) are judged SEPARATELY:
 ///
-///   1. Red-flag symptom (chest pain, difficulty breathing,
-///      severe allergic reaction)                 -> seeDoctor
-///   2. Known side effect, rare (< 1 %)           -> rare
-///   3. Known side effect, frequency unknown      -> knownUnknownFrequency
-///   4. Known side effect, common (>= 1 %)        -> common
-///   5. Not a known side effect of any medicine   -> notKnown
+///   * Serious Warning - the symptom is on the safety list below (chest
+///     pain, difficulty breathing, severe allergic reaction, fainting,
+///     seizure, serious bleeding). This wins over everything else, because a
+///     common side effect can still be serious. The card still shows how
+///     often it happens.
+///   * Rare Side Effect   - a known side effect, less than 1 in 100 people
+///     (if two medicines disagree, rare wins: it is the one to tell a doctor).
+///   * Common Side Effect - a known side effect, 1 or more in 100 people.
+///   * Unknown            - not enough information: not listed for the
+///     user's medicines, or listed without a frequency.
 ///
-/// Rule 1 is checked first on purpose: a red-flag symptom needs a doctor
-/// even when it is a "common" side effect of one of the medicines.
+/// The app never gives a diagnosis and never tells the user to stop or
+/// change a medicine.
 enum AlertLevel {
-  seeDoctor,
+  // Order = priority (most important first).
+  serious,
   rare,
-  knownUnknownFrequency,
   common,
-  notKnown,
+  unknown,
 }
+
+/// The order of the sections on the report screen.
+const reportOrder = [AlertLevel.serious, AlertLevel.common, AlertLevel.rare, AlertLevel.unknown];
 
 /// How often a side effect happens, from SIDER's frequency data.
 enum FrequencyClass { common, rare, unknown }
 
-/// The result of the rules for one symptom: what to show the user.
+/// What to show for one symptom.
 class Alert {
   final AlertLevel level;
-  final String title;
-  final String message;
+  final String? redFlag; // "Chest pain", ... (serious only)
+  final String medicines; // possibly related medicines, or a "none" text
+  final String frequency; // how often, in plain words
+  final String nextStep; // what the user should do
 
-  const Alert(this.level, this.title, this.message);
+  const Alert({
+    required this.level,
+    this.redFlag,
+    required this.medicines,
+    required this.frequency,
+    required this.nextStep,
+  });
+
+  String get title => levelTitle(level);
 }
 
-/// Words that mark a red-flag symptom. We look for them in both the
-/// standard term ("Dyspnoea") and the user's own words ("can't breathe").
+String levelTitle(AlertLevel level) => switch (level) {
+      AlertLevel.serious => 'Serious Warning',
+      AlertLevel.common => 'Common Side Effect',
+      AlertLevel.rare => 'Rare Side Effect',
+      AlertLevel.unknown => 'Unknown',
+    };
+
+/// Safety list: words that mark a serious symptom. We look for them in both
+/// the standard term ("Dyspnoea") and the user's own words ("can't breathe").
 const redFlagKeywords = <String, List<String>>{
-  'Chest pain': [
-    'chest pain',
-    'chest discomfort',
-    'chest tightness',
-    'angina',
-  ],
+  'Chest pain': ['chest pain', 'chest discomfort', 'chest tightness', 'angina'],
   'Difficulty breathing': [
     'difficulty breathing',
     'shortness of breath',
@@ -70,9 +90,21 @@ const redFlagKeywords = <String, List<String>>{
     'throat swelling',
     'throat tightness',
   ],
+  'Fainting': ['syncope', 'fainted', 'fainting', 'passed out', 'loss of consciousness'],
+  'Seizure': ['seizure', 'convulsion'],
+  'Serious bleeding': [
+    'vomiting blood',
+    'haematemesis',
+    'hematemesis',
+    'blood in stool',
+    'black stool',
+    'melaena',
+    'melena',
+    'gastrointestinal haemorrhage',
+  ],
 };
 
-/// Returns the red-flag group ("Chest pain", ...) or null if none.
+/// Returns the safety-list group ("Chest pain", ...) or null if none.
 String? redFlagOf(SymptomResult symptom) {
   final words = '${symptom.term ?? ''} ${symptom.text}'.toLowerCase();
   for (final entry in redFlagKeywords.entries) {
@@ -90,93 +122,97 @@ FrequencyClass classifyFrequency(DrugMatch match) {
   //    "common" in SIDER = 0.01 to 1.0, so we look at the lower bound.
   final number = match.freqLower ?? match.freqUpper;
   if (number != null) {
-    return number >= commonThreshold
-        ? FrequencyClass.common
-        : FrequencyClass.rare;
+    return number >= commonThreshold ? FrequencyClass.common : FrequencyClass.rare;
   }
   // 2) No numbers: use the word.
   final word = (match.frequency ?? '').toLowerCase().trim();
   if (['very common', 'common', 'frequent'].contains(word)) {
     return FrequencyClass.common;
   }
-  if (['uncommon', 'infrequent', 'rare', 'very rare', 'postmarketing']
-      .contains(word)) {
+  if (['uncommon', 'infrequent', 'rare', 'very rare', 'postmarketing'].contains(word)) {
     return FrequencyClass.rare;
   }
   return FrequencyClass.unknown;
 }
 
-/// "aspirin (common)" / "ibuprofen (2%)" / "paracetamol"
+String capitalize(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// "Aspirin (2%)" / "Aspirin (common)" / "Aspirin"
 String _drugLabel(DrugMatch m) {
   final f = m.frequency;
-  return (f == null || f.isEmpty || f == 'unknown') ? m.drug : '${m.drug} ($f)';
+  return (f == null || f.isEmpty || f == 'unknown')
+      ? capitalize(m.drug)
+      : '${capitalize(m.drug)} ($f)';
 }
 
-/// Applies the rules to one symptom.
-Alert alertFor(SymptomResult symptom) {
-  final known = symptom.knownMatches;
-  final drugs = known.map(_drugLabel).join(', ');
+String _frequencyText(List<DrugMatch> known) {
+  if (known.isEmpty) return 'Not listed as a side effect of your medicines.';
+  final parts = <String>[];
+  for (final c in FrequencyClass.values) {
+    final drugs = known.where((m) => classifyFrequency(m) == c).map(_drugLabel).toList();
+    if (drugs.isEmpty) continue;
+    parts.add(switch (c) {
+      FrequencyClass.common => 'Common (1 or more in 100 people): ${drugs.join(', ')}',
+      FrequencyClass.rare => 'Rare (less than 1 in 100 people): ${drugs.join(', ')}',
+      FrequencyClass.unknown => 'Listed, but how often is not known: ${drugs.join(', ')}',
+    });
+  }
+  return '${parts.join('. ')}.';
+}
 
-  // Rule 1: red flags always come first.
+/// Applies the rules to one symptom. [intensity] is what the user reported
+/// (1-10); it changes the advice, not the category.
+Alert alertFor(SymptomResult symptom, {int? intensity}) {
+  final known = symptom.knownMatches;
+  final medicines = known.isEmpty
+      ? 'None of your medicines lists this symptom'
+      : known.map((m) => capitalize(m.drug)).join(', ');
+  final frequency = _frequencyText(known);
+  final strong = intensity != null && intensity >= 8
+      ? ' You rated it $intensity/10, so contact your doctor or pharmacist soon.'
+      : '';
+
+  // Serious first: a symptom on the safety list needs medical attention
+  // even when it is a common side effect.
   final redFlag = redFlagOf(symptom);
   if (redFlag != null) {
-    final also = known.isEmpty ? '' : ' It is a known side effect of $drugs.';
     return Alert(
-      AlertLevel.seeDoctor,
-      'See a doctor now',
-      '$redFlag is a warning sign. Get medical help today; '
-          'if it is severe, call 112.$also',
+      level: AlertLevel.serious,
+      redFlag: redFlag,
+      medicines: medicines,
+      frequency: frequency,
+      nextStep: 'Seek medical attention today. If it is severe or sudden, call 112.',
     );
-  }
-
-  // Rule 5: not a side effect of any of the user's medicines.
-  if (known.isEmpty) {
-    return const Alert(
-      AlertLevel.notKnown,
-      'Not a known side effect',
-      'This is not listed as a side effect of your medicines. It may have '
-          'another cause. See a doctor if it does not go away.',
-    );
-  }
-
-  // Rules 2-4: use the most worrying frequency among the medicines.
-  // The message names the medicines of that group first, then the others.
-  String split(FrequencyClass group) {
-    final inGroup = known.where((m) => classifyFrequency(m) == group);
-    final others = known.where((m) => classifyFrequency(m) != group);
-    final also = others.isEmpty
-        ? ''
-        : ' Also a side effect of ${others.map(_drugLabel).join(', ')}.';
-    return '${inGroup.map(_drugLabel).join(', ')}.$also';
   }
 
   final classes = known.map(classifyFrequency).toSet();
   if (classes.contains(FrequencyClass.rare)) {
     return Alert(
-      AlertLevel.rare,
-      'Rare side effect',
-      'Known but rare side effect of ${split(FrequencyClass.rare)} '
-          'Tell your doctor or pharmacist about it.',
+      level: AlertLevel.rare,
+      medicines: medicines,
+      frequency: frequency,
+      nextStep: 'Tell your doctor or pharmacist about this symptom.$strong',
     );
   }
-  if (classes.contains(FrequencyClass.unknown)) {
+  if (classes.contains(FrequencyClass.common)) {
     return Alert(
-      AlertLevel.knownUnknownFrequency,
-      'Known side effect',
-      'Known side effect of ${split(FrequencyClass.unknown)} '
-          'How often is not reported; tell your doctor if it continues.',
+      level: AlertLevel.common,
+      medicines: medicines,
+      frequency: frequency,
+      nextStep: 'Keep recording it. If it gets worse or does not go away, '
+          'talk to your doctor or pharmacist.$strong',
     );
   }
   return Alert(
-    AlertLevel.common,
-    'Common side effect',
-    'Common side effect of $drugs. Usually not dangerous; '
-        'tell your doctor if it gets worse or does not go away.',
+    level: AlertLevel.unknown,
+    medicines: medicines,
+    frequency: frequency,
+    nextStep: 'Not enough information. Keep recording it and mention it to '
+        'your doctor or pharmacist.$strong',
   );
 }
 
-/// The most serious level in a list of symptoms (for the summary banner).
-/// Enum order = seriousness, seeDoctor first.
+/// The most important level in a list of symptoms (for the top banner).
 AlertLevel? mostSerious(Iterable<SymptomResult> symptoms) {
   AlertLevel? worst;
   for (final s in symptoms) {

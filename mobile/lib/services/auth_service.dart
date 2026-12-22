@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/demo_data.dart';
 import 'local_storage.dart';
 
 /// A signed-in user.
@@ -23,6 +24,9 @@ class AppUser {
   }
 
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
+
+  /// Signed in with "Try Demo Mode" (sample data).
+  bool get isDemo => email == AuthService.demoEmail;
 }
 
 /// Shown to the user when sign-in or sign-up fails.
@@ -105,12 +109,16 @@ class AuthService {
   }
 
   /// Signs in to the demo account, creating it the first time.
+  /// Demo Mode: the demo account, filled with sample data the first time.
   Future<AppUser> signInDemo() async {
+    AppUser user;
     try {
-      return await signIn(demoEmail, demoPassword);
+      user = await signIn(demoEmail, demoPassword);
     } on AuthException {
-      return signUp(demoName, demoEmail, demoPassword);
+      user = await signUp(demoName, demoEmail, demoPassword);
     }
+    await seedDemoData();
+    return user;
   }
 
   Future<void> signOut() async {

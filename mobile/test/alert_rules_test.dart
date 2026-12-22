@@ -7,22 +7,29 @@ import 'package:sideeffect_tracker/models/report.dart';
 SymptomResult symptom(String text, {String? term, List<DrugMatch> matches = const []}) =>
     SymptomResult(text: text, term: term, matches: matches);
 
+const commonAspirin =
+    DrugMatch(drug: 'aspirin', known: true, frequency: 'common', freqLower: 0.01, freqUpper: 1);
+
 void main() {
-  group('Red flags (rule 1)', () {
-    test('chest pain needs a doctor even if it is a common side effect', () {
-      final s = symptom('chest pain', term: 'Chest pain', matches: const [
-        DrugMatch(drug: 'aspirin', known: true, frequency: 'common', freqLower: 0.01, freqUpper: 1),
-      ]);
-      expect(alertFor(s).level, AlertLevel.seeDoctor);
+  group('Serious Warning (safety list)', () {
+    test('a common side effect can still be serious: seriousness wins', () {
+      final a = alertFor(symptom('chest pain', term: 'Chest pain', matches: const [commonAspirin]));
+      expect(a.level, AlertLevel.serious);
+      expect(a.redFlag, 'Chest pain');
+      // The card still says how common it is (judged separately).
+      expect(a.frequency, contains('Common (1 or more in 100 people): Aspirin (common)'));
+      expect(a.nextStep, contains('Seek medical attention'));
     });
 
-    test('user words are checked too ("I can\'t breathe")', () {
-      expect(alertFor(symptom("I can't breathe")).level, AlertLevel.seeDoctor);
+    test('user words and new safety groups are checked', () {
+      expect(alertFor(symptom("I can't breathe")).level, AlertLevel.serious);
       expect(redFlagOf(symptom('x', term: 'Dyspnoea')), 'Difficulty breathing');
       expect(redFlagOf(symptom('x', term: 'Anaphylactic shock')), 'Severe allergic reaction');
+      expect(redFlagOf(symptom('x', term: 'Syncope')), 'Fainting');
+      expect(redFlagOf(symptom('I was vomiting blood')), 'Serious bleeding');
     });
 
-    test('normal symptom is not a red flag', () {
+    test('normal symptom is not on the safety list', () {
       expect(redFlagOf(symptom('dizzy', term: 'Dizziness')), isNull);
     });
   });
@@ -45,39 +52,56 @@ void main() {
     });
   });
 
-  group('Rules 2-5', () {
-    test('rare wins over common when two medicines disagree', () {
-      final s = symptom('dizzy', term: 'Dizziness', matches: const [
+  group('Common / Rare / Unknown', () {
+    test('rare wins when two medicines disagree; both are shown', () {
+      final a = alertFor(symptom('dizzy', term: 'Dizziness', matches: const [
         DrugMatch(drug: 'aspirin', known: true, frequency: 'infrequent', freqLower: 0.001, freqUpper: 0.01),
         DrugMatch(drug: 'ibuprofen', known: true, frequency: '3%', freqLower: 0.03, freqUpper: 0.03),
-      ]);
-      expect(alertFor(s).level, AlertLevel.rare);
-      // The rare medicine is named first, the common one after "Also".
-      expect(alertFor(s).message,
-          contains('rare side effect of aspirin (infrequent). Also a side effect of ibuprofen (3%).'));
+      ]));
+      expect(a.level, AlertLevel.rare);
+      expect(a.medicines, 'Aspirin, Ibuprofen');
+      expect(a.frequency, contains('Common (1 or more in 100 people): Ibuprofen (3%)'));
+      expect(a.frequency, contains('Rare (less than 1 in 100 people): Aspirin (infrequent)'));
     });
 
-    test('not a side effect of any medicine', () {
-      final s = symptom('knee', term: 'Arthralgia', matches: const [
+    test('not listed for any medicine -> Unknown', () {
+      final a = alertFor(symptom('knee', term: 'Arthralgia', matches: const [
         DrugMatch(drug: 'aspirin', known: false),
-      ]);
-      expect(alertFor(s).level, AlertLevel.notKnown);
+      ]));
+      expect(a.level, AlertLevel.unknown);
+      expect(a.medicines, 'None of your medicines lists this symptom');
     });
 
-    test('common side effect', () {
-      final s = symptom('stomach', term: 'Abdominal pain', matches: const [
-        DrugMatch(drug: 'aspirin', known: true, frequency: 'common', freqLower: 0.01, freqUpper: 1),
-      ]);
+    test('listed without a frequency -> Unknown', () {
+      final a = alertFor(symptom('headache', term: 'Headache', matches: const [
+        DrugMatch(drug: 'ibuprofen', known: true, frequency: 'unknown'),
+      ]));
+      expect(a.level, AlertLevel.unknown);
+      expect(a.frequency, contains('how often is not known'));
+    });
+
+    test('common side effect; a strong severity changes only the advice', () {
+      final s = symptom('stomach', term: 'Abdominal pain', matches: const [commonAspirin]);
       expect(alertFor(s).level, AlertLevel.common);
-      expect(alertFor(s).message, contains('aspirin (common)'));
+      expect(alertFor(s, intensity: 9).level, AlertLevel.common);
+      expect(alertFor(s, intensity: 9).nextStep, contains('You rated it 9/10'));
+      expect(alertFor(s, intensity: 4).nextStep, isNot(contains('rated')));
+    });
+
+    test('advice never tells the user to stop or change a medicine', () {
+      for (final s in [...demoReport.symptoms, demoRedFlag]) {
+        final step = alertFor(s, intensity: 10).nextStep.toLowerCase();
+        expect(step, isNot(contains('stop')));
+        expect(step, isNot(contains('dose')));
+      }
     });
   });
 
-  test('demo report has no red flag unless the example is added', () {
-    expect(mostSerious(demoReport.symptoms), isNot(AlertLevel.seeDoctor));
+  test('demo report has no serious warning unless the example is added', () {
+    expect(mostSerious(demoReport.symptoms), isNot(AlertLevel.serious));
     final all = [...demoReport.symptoms, demoRedFlag];
-    // With the red-flag example every alert level appears.
+    // With the red-flag example every category appears.
     expect(all.map((s) => alertFor(s).level).toSet(), AlertLevel.values.toSet());
-    expect(mostSerious(all), AlertLevel.seeDoctor);
+    expect(mostSerious(all), AlertLevel.serious);
   });
 }
