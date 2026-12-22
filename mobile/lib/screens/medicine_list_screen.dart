@@ -57,6 +57,7 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
   List<Medicine> _medicines = [];
   List<DiaryEntry> _entries = [];
   UserProfile _profile = const UserProfile();
+  Set<String> _taken = {}; // ticked "Taken" today
   bool _loading = true;
 
   @override
@@ -74,6 +75,7 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
   Future<void> _load() async {
     final meds = await _storage.loadMedicines();
     final profile = await _storage.loadProfile();
+    final taken = await _storage.loadTaken(DateTime.now());
     final entries = await _storage.loadDiaryEntries()
       ..sort((a, b) => b.start.compareTo(a.start));
     if (!mounted) return;
@@ -81,8 +83,71 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
       _medicines = meds;
       _entries = entries;
       _profile = profile;
+      _taken = taken.where((id) => meds.any((m) => m.id == id)).toSet();
       _loading = false;
     });
+  }
+
+  /// One tap answers "Did I take my medicine today?". Tap again to undo.
+  void _toggleTaken(Medicine m) {
+    setState(() => _taken.contains(m.id) ? _taken.remove(m.id) : _taken.add(m.id));
+    _storage.saveTaken(DateTime.now(), _taken);
+  }
+
+  /// Each medicine keeps the same colour (from its name), so it is easy
+  /// to recognise in the list.
+  static const _palette = [
+    AppColors.teal,
+    Color(0xFF6AA8FF),
+    Color(0xFFB38CFF),
+    Color(0xFFFF8FB1),
+    Color(0xFF5FD4E0),
+    Color(0xFFF5C451),
+  ];
+
+  static Color colorOf(Medicine m) {
+    var h = 0;
+    for (final c in m.name.toLowerCase().codeUnits) {
+      h = (h * 31 + c) & 0x7fffffff;
+    }
+    return _palette[h % _palette.length];
+  }
+
+  Widget _todayCard(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final total = _medicines.length;
+    final done = _taken.length;
+    final all = done == total;
+    return AppPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text('Today: $done of $total taken',
+                  key: const ValueKey('taken-summary'), style: text.titleSmall),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: total == 0 ? 0 : done / total,
+              minHeight: 8,
+              backgroundColor: AppColors.raised,
+              color: AppColors.teal,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+              all
+                  ? 'All medicines taken today.'
+                  : 'Tap the circle next to a medicine after you take it.',
+              style: text.bodySmall?.copyWith(color: all ? AppColors.teal : AppColors.muted)),
+        ],
+      ),
+    );
   }
 
   /// The newest entry of the last 14 days with a symptom from the safety list.
@@ -250,6 +315,8 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                     _nextStepCard(context),
                     const SizedBox(height: 20),
                   ],
+                  _todayCard(context),
+                  const SizedBox(height: 20),
                   Text('Tap a medicine to see its common and rare side effects.',
                       style: text.bodySmall?.copyWith(color: AppColors.muted)),
                   const SizedBox(height: 12),
@@ -350,6 +417,8 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
     final text = Theme.of(context).textTheme;
     final dose = (m.dose != null && m.dose!.isNotEmpty) ? m.dose! : null;
     final allergy = _profile.allergyFor(m.name);
+    final color = colorOf(m);
+    final taken = _taken.contains(m.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -363,8 +432,8 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
             child: Row(children: [
               IconTile(m.isChecked ? Icons.medication : Icons.cloud_off_outlined,
                   size: 48,
-                  color: m.isChecked ? AppColors.teal : AppColors.rare,
-                  background: m.isChecked ? AppColors.tealSoft : AppColors.rareSoft),
+                  color: m.isChecked ? color : AppColors.rare,
+                  background: m.isChecked ? color.withValues(alpha: 0.16) : AppColors.rareSoft),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -373,6 +442,15 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                     Text(m.name, style: text.titleMedium),
                     if (dose != null)
                       Text(dose, style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                    if (m.time != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Row(children: [
+                          Icon(Icons.schedule, size: 14, color: color),
+                          const SizedBox(width: 4),
+                          Text(m.time!, style: text.labelMedium?.copyWith(color: color)),
+                        ]),
+                      ),
                     if (allergy != null)
                       Text('Matches your allergy "$allergy"',
                           style: text.bodySmall?.copyWith(color: AppColors.serious)),
@@ -382,17 +460,12 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                   ],
                 ),
               ),
-              if (m.time != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                      color: AppColors.canvas, borderRadius: BorderRadius.circular(10)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.schedule, size: 15, color: AppColors.pine),
-                    const SizedBox(width: 4),
-                    Text(m.time!, style: text.labelMedium),
-                  ]),
-                ),
+              IconButton(
+                tooltip: taken ? 'Taken today (tap to undo)' : 'Mark as taken',
+                onPressed: () => _toggleTaken(m),
+                icon: Icon(taken ? Icons.check_circle : Icons.radio_button_unchecked,
+                    size: 30, color: taken ? AppColors.teal : AppColors.muted),
+              ),
               PopupMenuButton<String>(
                 tooltip: 'Options',
                 icon: const Icon(Icons.more_vert, color: AppColors.muted),

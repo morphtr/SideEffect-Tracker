@@ -27,6 +27,8 @@ void main() {
       expect(redFlagOf(symptom('x', term: 'Anaphylactic shock')), 'Severe allergic reaction');
       expect(redFlagOf(symptom('x', term: 'Syncope')), 'Fainting');
       expect(redFlagOf(symptom('I was vomiting blood')), 'Serious bleeding');
+      expect(redFlagOf(symptom('I have a high fever')), 'High fever');
+      expect(redFlagOf(symptom('x', term: 'Hyperpyrexia')), 'High fever');
     });
 
     test('normal symptom is not on the safety list', () {
@@ -36,9 +38,13 @@ void main() {
 
   group('Frequency (SIDER fractions)', () {
     test('numbers: >= 1 % is common, below is rare', () {
-      expect(classifyFrequency(const DrugMatch(drug: 'a', known: true, freqLower: 0.03, freqUpper: 0.03)),
+      expect(
+          classifyFrequency(
+              const DrugMatch(drug: 'a', known: true, freqLower: 0.03, freqUpper: 0.03)),
           FrequencyClass.common);
-      expect(classifyFrequency(const DrugMatch(drug: 'a', known: true, freqLower: 0.001, freqUpper: 0.01)),
+      expect(
+          classifyFrequency(
+              const DrugMatch(drug: 'a', known: true, freqLower: 0.001, freqUpper: 0.01)),
           FrequencyClass.rare);
     });
 
@@ -55,8 +61,14 @@ void main() {
   group('Common / Rare / Unknown', () {
     test('rare wins when two medicines disagree; both are shown', () {
       final a = alertFor(symptom('dizzy', term: 'Dizziness', matches: const [
-        DrugMatch(drug: 'aspirin', known: true, frequency: 'infrequent', freqLower: 0.001, freqUpper: 0.01),
-        DrugMatch(drug: 'ibuprofen', known: true, frequency: '3%', freqLower: 0.03, freqUpper: 0.03),
+        DrugMatch(
+            drug: 'aspirin',
+            known: true,
+            frequency: 'infrequent',
+            freqLower: 0.001,
+            freqUpper: 0.01),
+        DrugMatch(
+            drug: 'ibuprofen', known: true, frequency: '3%', freqLower: 0.03, freqUpper: 0.03),
       ]));
       expect(a.level, AlertLevel.rare);
       expect(a.medicines, 'Aspirin, Ibuprofen');

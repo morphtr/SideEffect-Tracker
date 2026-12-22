@@ -17,6 +17,20 @@ reported (1–10) and the next step. If the user rated a non-serious symptom 8/1
 step adds "contact your doctor or pharmacist soon" (severity changes the advice, not the category).
 The app never gives a diagnosis and never tells the user to stop or change a medicine.
 
+**Traffic light.** Green = common, amber = rare, red = serious, grey = unknown.
+
+**Serious warning on screen.** A big red *Seek Medical Attention* banner at the top of the report,
+plus a red strip that stays visible while the user scrolls. Both have a **Call 112** button that
+opens the phone's dialer.
+
+**Combined check (each medicine separately).** Every card lists the user's medicines one by one:
+"Aspirin: Common (2%)", "Ibuprofen: Not listed". If the symptom is listed for two or more of the
+medicines, the card says so ("Listed for 2 of your medicines: tell your doctor").
+
+**History.** Under the cards: how often each symptom was recorded and how many days after the
+linked medicine was started ("Reported 2 times since Sat, 20 Dec. First time 3 days after starting
+Ibuprofen."), and a 14-day chart of the highest severity per day.
+
 ## Red-flag words
 
 | Group | Words we look for (lower case) |
@@ -26,6 +40,7 @@ The app never gives a diagnosis and never tells the user to stop or change a med
 | Severe allergic reaction | severe allergic, anaphyla(xis / ctic), angioedema, face swelling, swollen face, face oedema, swollen tongue, lip swelling, swollen lips, throat swelling, throat tightness |
 | Fainting | syncope, fainted, fainting, passed out, loss of consciousness |
 | Seizure | seizure, convulsion |
+| High fever | high fever, hyperpyrexia, very high temperature |
 | Serious bleeding | vomiting blood, haematemesis, blood in stool, black stool, melaena, gastrointestinal haemorrhage |
 
 ## Common vs. rare

@@ -13,7 +13,12 @@ import 'package:sideeffect_tracker/services/api_client.dart';
 ApiClient fakeApi({bool offline = false, bool gemini = true}) {
   const aspirinEffects = [
     {'side_effect': 'Nausea', 'frequency': 'common', 'freq_lower': 0.01, 'freq_upper': 1.0},
-    {'side_effect': 'Dizziness', 'frequency': 'infrequent', 'freq_lower': 0.001, 'freq_upper': 0.01},
+    {
+      'side_effect': 'Dizziness',
+      'frequency': 'infrequent',
+      'freq_lower': 0.001,
+      'freq_upper': 0.01
+    },
     {'side_effect': 'Headache', 'frequency': 'unknown', 'freq_lower': null, 'freq_upper': null},
   ];
 
@@ -28,7 +33,8 @@ ApiClient fakeApi({bool offline = false, bool gemini = true}) {
         checked.add({'query': med, 'matched_drug': null, 'found': false, 'typo_corrected': false});
         continue;
       }
-      checked.add({'query': med, 'matched_drug': 'aspirin', 'found': true, 'typo_corrected': false});
+      checked
+          .add({'query': med, 'matched_drug': 'aspirin', 'found': true, 'typo_corrected': false});
       for (final s in symptoms) {
         for (final e in aspirinEffects) {
           if ((e['side_effect'] as String).toLowerCase() == s.toLowerCase()) {
@@ -83,9 +89,12 @@ ApiClient fakeApi({bool offline = false, bool gemini = true}) {
       final note = (body['note'] as String).toLowerCase();
       // A tiny "Gemini": symptom -> SIDER term mapping.
       final mappings = [
-        if (note.contains('dizzy')) {'symptom': 'dizziness', 'term': 'Dizziness', 'method': 'exact'},
-        if (note.contains('itchy')) {'symptom': 'itchy skin', 'term': 'Pruritus', 'method': 'alias'},
-        if (note.contains('chest pain')) {'symptom': 'chest pain', 'term': 'Chest pain', 'method': 'exact'},
+        if (note.contains('dizzy'))
+          {'symptom': 'dizziness', 'term': 'Dizziness', 'method': 'exact'},
+        if (note.contains('itchy'))
+          {'symptom': 'itchy skin', 'term': 'Pruritus', 'method': 'alias'},
+        if (note.contains('chest pain'))
+          {'symptom': 'chest pain', 'term': 'Chest pain', 'method': 'exact'},
       ];
       final result = check((body['medicines'] as List).cast<String>(),
           [for (final m in mappings) m['term'] as String]);
@@ -103,8 +112,8 @@ ApiClient fakeApi({bool offline = false, bool gemini = true}) {
     if (request.method == 'POST' && request.url.path == '/check-side-effects') {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       return http.Response(
-        jsonEncode(check((body['medicines'] as List).cast<String>(),
-            (body['symptoms'] as List).cast<String>())),
+        jsonEncode(check(
+            (body['medicines'] as List).cast<String>(), (body['symptoms'] as List).cast<String>())),
         200,
       );
     }

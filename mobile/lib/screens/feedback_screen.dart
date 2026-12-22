@@ -1,116 +1,161 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../logic/usability_stats.dart';
 import '../services/export/export.dart';
 import '../services/local_storage.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 
-/// WEEK 7 — User Testing: about 10 real participants try the app and answer
-/// these questions. Only real answers are saved (on this device); the app
-/// never creates example results. They can be downloaded as CSV for the
-/// report.
+/// WEEK 7 — Task-based usability test (about 10 real participants).
+///
+/// The observer keeps this screen open while the participant uses the app
+/// on a second phone or browser tab. For each of the three tasks the
+/// observer times it, notes the result, the difficulty (1-5) and where the
+/// participant got stuck. Round 1 = before a UI fix, round 2 = after it, so
+/// the report can compare them. Only real sessions are saved; the app never
+/// creates example results.
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({super.key});
-
-  static const questions = [
-    'Was it easy to add a medicine?',
-    'Was it easy to record a symptom?',
-    'Was the side-effect report understandable?',
-    'Were the warning messages clear?',
-  ];
-  static const answers = ['Yes', 'Partly', 'No'];
-  static const ratingQuestion = 'How would you rate the application from 1 to 5?';
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
 }
 
+class _TaskForm {
+  int seconds = 0;
+  String? result;
+  int? difficulty;
+  final stuck = TextEditingController();
+}
+
 class _FeedbackScreenState extends State<FeedbackScreen> {
-  final _storage = const LocalStorage();
+  static const _storage = LocalStorage();
+
   final _participantCtrl = TextEditingController();
   final _commentCtrl = TextEditingController();
+  final _changeCtrl = TextEditingController();
+  List<_TaskForm> _tasks = [for (final _ in usabilityTasks) _TaskForm()];
+  int _round = 1;
+  int? _overall;
+  int? _running; // index of the task being timed
+  Timer? _timer;
 
-  List<Map<String, dynamic>> _saved = [];
-  final _answers = <int, String>{};
-  int? _rating;
+  List<Map<String, dynamic>> _sessions = [];
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _storage.loadFeedback().then((list) {
-      if (!mounted) return;
-      setState(() {
-        _saved = list;
-        _loading = false;
-      });
+    _load();
+  }
+
+  Future<void> _load() async {
+    final sessions = await _storage.loadUsabilitySessions();
+    final note = await _storage.loadChangeNote();
+    if (!mounted) return;
+    setState(() {
+      _sessions = sessions;
+      _changeCtrl.text = note;
+      // After the first 5 participants, round 2 is the likely next one.
+      _round = sessions.where((s) => s['round'] == 1).length >= 5 ? 2 : 1;
+      _loading = false;
     });
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _participantCtrl.dispose();
     _commentCtrl.dispose();
+    _changeCtrl.dispose();
+    for (final t in _tasks) {
+      t.stuck.dispose();
+    }
     super.dispose();
   }
 
-  bool get _complete => _answers.length == FeedbackScreen.questions.length && _rating != null;
+  void _startStop(int i) {
+    _timer?.cancel();
+    if (_running == i) {
+      setState(() => _running = null);
+      return;
+    }
+    setState(() {
+      _running = i;
+      _tasks[i].seconds = 0;
+    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _tasks[i].seconds++);
+    });
+  }
 
-  Future<void> _submit() async {
+  bool get _complete =>
+      _running == null &&
+      _overall != null &&
+      _tasks.every((t) => t.seconds > 0 && t.result != null && t.difficulty != null);
+
+  Future<void> _save() async {
     if (!_complete) return;
-    final participant = _participantCtrl.text.trim();
-    _saved.add({
+    final name = _participantCtrl.text.trim();
+    _sessions.add({
       'id': newId(),
       'date': DateTime.now().toIso8601String(),
-      'participant': participant.isEmpty ? 'Participant ${_saved.length + 1}' : participant,
-      'answers': [for (var i = 0; i < FeedbackScreen.questions.length; i++) _answers[i]],
-      'rating': _rating,
+      'participant': name.isEmpty ? 'P${_sessions.length + 1}' : name,
+      'round': _round,
+      'tasks': [
+        for (final t in _tasks)
+          {
+            'seconds': t.seconds,
+            'result': t.result,
+            'difficulty': t.difficulty,
+            'stuck': t.stuck.text.trim(),
+          },
+      ],
+      'overall': _overall,
       'comment': _commentCtrl.text.trim(),
     });
-    await _storage.saveFeedback(_saved);
+    await _storage.saveUsabilitySessions(_sessions);
     if (!mounted) return;
+    for (final t in _tasks) {
+      t.stuck.dispose();
+    }
     setState(() {
-      _answers.clear();
-      _rating = null;
+      _tasks = [for (final _ in usabilityTasks) _TaskForm()];
+      _overall = null;
       _participantCtrl.clear();
       _commentCtrl.clear();
+      if (_sessions.where((s) => s['round'] == 1).length >= 5) _round = 2;
     });
     FocusScope.of(context).unfocus();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Thank you! Your answers were saved.')));
+      ..showSnackBar(const SnackBar(content: Text('Session saved.')));
   }
 
-  Future<void> _delete(Map<String, dynamic> r) async {
-    setState(() => _saved.remove(r));
-    await _storage.saveFeedback(_saved);
+  Future<void> _delete(Map<String, dynamic> s) async {
+    setState(() => _sessions.remove(s));
+    await _storage.saveUsabilitySessions(_sessions);
   }
 
   Future<void> _downloadCsv() async {
-    String cell(String s) => s.contains(RegExp(r'[",\n]')) ? '"${s.replaceAll('"', '""')}"' : s;
-    final b = StringBuffer(
-        'date,participant,${FeedbackScreen.questions.map(cell).join(',')},rating_1_to_5,comment\n');
-    for (final r in _saved) {
-      b.writeln([
-        (r['date'] as String).substring(0, 16).replaceFirst('T', ' '),
-        cell(r['participant'] as String),
-        ...(r['answers'] as List).map((a) => '$a'),
-        '${r['rating']}',
-        cell(r['comment'] as String? ?? ''),
-      ].join(','));
-    }
     final now = DateTime.now();
-    final saved = await downloadText(
-        'user-testing-${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}.csv',
-        b.toString());
-    if (!saved && mounted) {
+    final ok = await downloadText(
+        'usability-test-${now.year}-${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}.csv',
+        usabilityCsv(_sessions));
+    if (!ok && mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('CSV copied to the clipboard.')));
     }
   }
 
+  static String _time(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('User Testing')),
       body: _loading
@@ -119,153 +164,229 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
               children: [
                 Text(
-                  'After trying the app, please answer these questions.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted),
+                  'For the observer. The participant uses the app on a second phone or browser '
+                  'tab. Time each task and note what happened.',
+                  style: text.bodyMedium?.copyWith(color: AppColors.muted),
                 ),
                 const SizedBox(height: 16),
-                _form(context),
-                const SizedBox(height: 24),
+                _participant(context),
+                for (var i = 0; i < usabilityTasks.length; i++) ...[
+                  const SizedBox(height: 12),
+                  _taskCard(context, i),
+                ],
+                const SizedBox(height: 12),
+                _overallCard(context),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _complete ? _save : null,
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Save session'),
+                ),
+                if (!_complete)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                        'Time every task, choose its result and difficulty, and rate the app.',
+                        textAlign: TextAlign.center,
+                        style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                  ),
+                const SizedBox(height: 28),
                 _results(context),
               ],
             ),
     );
   }
 
-  Widget _form(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
+  Widget _participant(BuildContext context) => AppPanel(
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             TextField(
               controller: _participantCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Participant name or number (optional)',
-              ),
-            ),
-            for (var i = 0; i < FeedbackScreen.questions.length; i++) ...[
-              const SizedBox(height: 18),
-              Text('${i + 1}. ${FeedbackScreen.questions[i]}',
-                  style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                emptySelectionAllowed: true,
-                showSelectedIcon: false,
-                segments: [
-                  for (final a in FeedbackScreen.answers) ButtonSegment(value: a, label: Text(a)),
-                ],
-                selected: {if (_answers[i] != null) _answers[i]!},
-                onSelectionChanged: (s) => setState(() {
-                  if (s.isEmpty) {
-                    _answers.remove(i);
-                  } else {
-                    _answers[i] = s.first;
-                  }
-                }),
-              ),
-            ],
-            const SizedBox(height: 18),
-            const Text('5. ${FeedbackScreen.ratingQuestion}',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var star = 1; star <= 5; star++)
-                  IconButton(
-                    tooltip: '$star of 5',
-                    iconSize: 36,
-                    icon: Icon(
-                      (_rating ?? 0) >= star ? Icons.star_rounded : Icons.star_outline_rounded,
-                      color: const Color(0xFFF2A900),
-                    ),
-                    onPressed: () => setState(() => _rating = star),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _commentCtrl,
-              minLines: 2,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: 'Comments (optional)'),
+              decoration: InputDecoration(
+                  labelText: 'Participant code', hintText: 'P${_sessions.length + 1}'),
             ),
             const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: _complete ? _submit : null,
-              icon: const Icon(Icons.send),
-              label: const Text('Submit answers'),
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 1, label: Text('Round 1')),
+                ButtonSegment(value: 2, label: Text('Round 2')),
+              ],
+              selected: {_round},
+              onSelectionChanged: (v) => setState(() => _round = v.first),
             ),
-            if (!_complete)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text('Please answer all 5 questions.',
-                    textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
-              ),
+            const SizedBox(height: 6),
+            Text('Round 1 = before the UI fix (first 5 people), round 2 = after it.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted)),
           ],
         ),
+      );
+
+  Widget _taskCard(BuildContext context, int i) {
+    final text = Theme.of(context).textTheme;
+    final t = _tasks[i];
+    final running = _running == i;
+    return AppPanel(
+      key: ValueKey('task-$i'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Task ${i + 1}', style: text.labelMedium?.copyWith(color: AppColors.teal)),
+          Text(usabilityTasks[i], style: text.titleSmall),
+          const SizedBox(height: 12),
+          Row(children: [
+            Text(_time(t.seconds),
+                style: text.headlineSmall?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: running ? AppColors.teal : AppColors.ink)),
+            const Spacer(),
+            FilledButton.icon(
+              style: running
+                  ? FilledButton.styleFrom(
+                      backgroundColor: AppColors.seriousStrong, foregroundColor: Colors.white)
+                  : null,
+              onPressed: _running != null && !running ? null : () => _startStop(i),
+              icon: Icon(running ? Icons.stop : Icons.play_arrow),
+              label: Text(running ? 'Stop' : (t.seconds > 0 ? 'Restart' : 'Start')),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in taskResults.entries)
+              ChoiceChip(
+                label: Text(e.value),
+                selected: t.result == e.key,
+                onSelected: (_) => setState(() => t.result = e.key),
+              ),
+          ]),
+          const SizedBox(height: 12),
+          Text('Difficulty (1 very easy, 5 very hard)',
+              style: text.bodySmall?.copyWith(color: AppColors.muted)),
+          const SizedBox(height: 6),
+          Row(children: [
+            for (var d = 1; d <= 5; d++) ...[
+              if (d > 1) const SizedBox(width: 6),
+              Expanded(
+                child: ChoiceChip(
+                  key: ValueKey('task-$i-difficulty-$d'),
+                  showCheckmark: false,
+                  label: SizedBox(
+                      width: double.infinity, child: Text('$d', textAlign: TextAlign.center)),
+                  selected: t.difficulty == d,
+                  onSelected: (_) => setState(() => t.difficulty = d),
+                ),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 10),
+          TextField(
+            controller: t.stuck,
+            decoration: const InputDecoration(hintText: 'Where did they get stuck?'),
+          ),
+        ],
       ),
     );
   }
 
+  Widget _overallCard(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return AppPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('How easy was the app overall? (1 very hard, 5 very easy)', style: text.titleSmall),
+          const SizedBox(height: 10),
+          Row(children: [
+            for (var d = 1; d <= 5; d++) ...[
+              if (d > 1) const SizedBox(width: 6),
+              Expanded(
+                child: ChoiceChip(
+                  key: ValueKey('overall-$d'),
+                  showCheckmark: false,
+                  label: SizedBox(
+                      width: double.infinity, child: Text('$d', textAlign: TextAlign.center)),
+                  selected: _overall == d,
+                  onSelected: (_) => setState(() => _overall = d),
+                ),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _commentCtrl,
+            decoration: const InputDecoration(hintText: 'Comment (optional)'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------- results ----------------
+
   Widget _results(BuildContext context) {
-    final n = _saved.length;
+    final text = Theme.of(context).textTheme;
+    final sessions = _sessions.where(isUsabilitySession).toList();
+    final r1 = sessions.where((s) => s['round'] == 1).length;
+    final r2 = sessions.where((s) => s['round'] == 2).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          Expanded(
-            child: Text('Results ($n of about 10 participants)',
-                style: Theme.of(context).textTheme.titleLarge),
-          ),
-          if (n > 0)
+          Expanded(child: Text('Results', style: text.titleLarge)),
+          if (sessions.isNotEmpty)
             TextButton.icon(
-                onPressed: _downloadCsv,
-                icon: const Icon(Icons.download),
-                label: const Text('CSV')),
+              onPressed: _downloadCsv,
+              icon: const Icon(Icons.download),
+              label: const Text('CSV'),
+            ),
         ]),
-        const SizedBox(height: 6),
-        if (n == 0)
-          Text('No answers yet. Results appear after the first participant submits the form.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted))
+        Text('${sessions.length} participants  |  Round 1: $r1  |  Round 2: $r2',
+            key: const ValueKey('usability-count'),
+            style: text.bodySmall?.copyWith(color: AppColors.muted)),
+        const SizedBox(height: 12),
+        if (sessions.isEmpty)
+          const AppPanel(
+            padding: EdgeInsets.all(16),
+            child: Text('No sessions yet. Results appear here after the first participant.'),
+          )
         else ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Average rating: ${(_saved.map((r) => r['rating'] as int).reduce((a, b) => a + b) / n).toStringAsFixed(1)} / 5',
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                  ),
-                  const SizedBox(height: 10),
-                  for (var i = 0; i < FeedbackScreen.questions.length; i++) ...[
-                    Text(FeedbackScreen.questions[i]),
-                    const SizedBox(height: 4),
-                    _answerBar(i, n),
-                    const SizedBox(height: 10),
-                  ],
-                ],
+          for (var i = 0; i < usabilityTasks.length; i++) ...[
+            _taskChart(context, sessions, i),
+            const SizedBox(height: 10),
+          ],
+          const SizedBox(height: 6),
+          AppPanel(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              controller: _changeCtrl,
+              minLines: 2,
+              maxLines: 4,
+              onChanged: _storage.saveChangeNote,
+              decoration: const InputDecoration(
+                labelText: 'What did you change after round 1?',
+                hintText: 'e.g. The report button was small, so it was made bigger.',
               ),
             ),
           ),
-          for (final r in _saved.reversed)
+          const SizedBox(height: 16),
+          Text('Sessions', style: text.titleMedium),
+          const SizedBox(height: 8),
+          for (final s in sessions.reversed)
             Card(
-              margin: const EdgeInsets.only(top: 10),
               child: ListTile(
-                title: Text('${r['participant']} · ${r['rating']}/5'),
-                subtitle: Text([
-                  formatDate(DateTime.parse(r['date'] as String)),
-                  (r['answers'] as List).join(' / '),
-                  if ((r['comment'] as String? ?? '').isNotEmpty) '"${r['comment']}"',
-                ].join('\n')),
-                isThreeLine: true,
+                title: Text('${s['participant']}  (round ${s['round']})'),
+                subtitle: Text('${friendlyDate(DateTime.parse(s['date'] as String))}  |  '
+                    'times ${[
+                  for (final t in s['tasks'] as List) _time(t['seconds'] as int)
+                ].join(', ')}'
+                    '  |  overall ${s['overall']}/5'),
                 trailing: IconButton(
-                  tooltip: 'Delete answer',
+                  tooltip: 'Delete session',
                   icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _delete(r),
+                  onPressed: () => _delete(s),
                 ),
               ),
             ),
@@ -274,31 +395,75 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     );
   }
 
-  /// "Yes 7 · Partly 2 · No 1" as a coloured bar.
-  Widget _answerBar(int question, int n) {
-    final counts = {for (final a in FeedbackScreen.answers) a: 0};
-    for (final r in _saved) {
-      final a = (r['answers'] as List)[question] as String;
-      counts[a] = (counts[a] ?? 0) + 1;
-    }
-    const colors = {'Yes': AppColors.common, 'Partly': Color(0xFFE0A100), 'No': AppColors.serious};
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: SizedBox(
-            height: 10,
-            child: Row(children: [
-              for (final a in FeedbackScreen.answers)
-                if (counts[a]! > 0) Expanded(flex: counts[a]!, child: Container(color: colors[a])),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(FeedbackScreen.answers.map((a) => '$a ${counts[a]}').join(' · '),
-            style: Theme.of(context).textTheme.bodySmall),
-      ],
+  /// Round 1 vs round 2 for one task: average time as bars, success rate and
+  /// difficulty as numbers.
+  Widget _taskChart(BuildContext context, List<Map<String, dynamic>> sessions, int i) {
+    final text = Theme.of(context).textTheme;
+    final rounds = [taskStats(sessions, 1, i), taskStats(sessions, 2, i)];
+    final longest = rounds
+        .whereType<TaskStats>()
+        .map((s) => s.avgSeconds)
+        .fold<double>(1, (a, b) => b > a ? b : a);
+    final faster = speedUp(sessions, i);
+    return AppPanel(
+      key: ValueKey('chart-$i'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Task ${i + 1}: ${usabilityTasks[i]}', style: text.titleSmall),
+          const SizedBox(height: 10),
+          for (var r = 0; r < 2; r++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                SizedBox(
+                    width: 62,
+                    child: Text('Round ${r + 1}',
+                        style: text.bodySmall?.copyWith(color: AppColors.muted))),
+                Expanded(
+                  child: rounds[r] == null
+                      ? Text('no data', style: text.bodySmall?.copyWith(color: AppColors.muted))
+                      : LayoutBuilder(
+                          builder: (context, c) => Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              height: 14,
+                              width: (c.maxWidth * rounds[r]!.avgSeconds / longest)
+                                  .clamp(4, c.maxWidth),
+                              decoration: BoxDecoration(
+                                color: r == 0 ? AppColors.rare : AppColors.teal,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 120,
+                  child: rounds[r] == null
+                      ? const SizedBox()
+                      : Text(
+                          '${rounds[r]!.avgSeconds.round()} s  '
+                          '${(rounds[r]!.successRate * 100).round()}% ok  '
+                          'D ${rounds[r]!.avgDifficulty.toStringAsFixed(1)}',
+                          textAlign: TextAlign.right,
+                          style: text.labelSmall),
+                ),
+              ]),
+            ),
+          if (faster != null)
+            Text(
+              faster >= 0
+                  ? 'Round 2 was ${faster.round()}% faster.'
+                  : 'Round 2 was ${(-faster).round()}% slower.',
+              style: text.bodySmall?.copyWith(
+                  color: faster >= 0 ? AppColors.teal : AppColors.rare,
+                  fontWeight: FontWeight.w600),
+            ),
+        ],
+      ),
     );
   }
 }

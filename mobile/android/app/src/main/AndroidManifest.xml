@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Week 5: the app talks to the backend API -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Diary: voice input (speech to text) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="sideeffect_tracker"
         android:name="${applicationName}"
@@ -43,6 +45,14 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Diary: voice input; call 112 from a serious warning -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
         </intent>
     </queries>
 </manifest>

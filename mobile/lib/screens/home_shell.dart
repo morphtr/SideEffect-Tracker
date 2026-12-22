@@ -62,7 +62,15 @@ class _HomeShellState extends State<HomeShell> {
   /// Web demo only: ".../app/?tab=diary" opens the Diary tab directly.
   /// On the phone there is no "?tab=", so the app starts on My Medicines (0).
   static int _startTab() {
-    const tabs = {'medicines': 0, 'diary': 1, 'report': 2, 'reports': 2, 'more': 3, 'profile': 3};
+    const tabs = {
+      'medicines': 0,
+      'diary': 1,
+      'report': 2,
+      'reports': 2,
+      'more': 3,
+      'profile': 3,
+      'testing': 3
+    };
     return tabs[Uri.base.queryParameters['tab']] ?? 0;
   }
 
@@ -85,6 +93,8 @@ class _HomeShellState extends State<HomeShell> {
       if (mounted && Uri.base.queryParameters['tab'] == 'profile') {
         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
       }
+      // ".../app/?tab=testing" opens User Testing.
+      if (mounted && Uri.base.queryParameters['tab'] == 'testing') _openFeedback();
     });
   }
 

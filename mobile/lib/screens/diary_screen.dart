@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import '../data/symptom_presets.dart';
 import '../models/diary_entry.dart';
@@ -34,6 +35,12 @@ class DiaryScreen extends StatefulWidget {
 class _DiaryScreenState extends State<DiaryScreen> {
   final _storage = const LocalStorage();
   final _textCtrl = TextEditingController();
+
+  // Voice input (speech to text): the phone's / browser's own recogniser.
+  final _speech = SpeechToText();
+  bool _speechReady = false;
+  bool _listening = false;
+  String _textBeforeVoice = '';
 
   List<DiaryEntry> _entries = [];
   List<Medicine> _medicines = [];
@@ -87,6 +94,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
 
   @override
   void dispose() {
+    if (_listening) _speech.stop();
     _textCtrl.dispose();
     super.dispose();
   }
@@ -259,7 +267,71 @@ class _DiaryScreenState extends State<DiaryScreen> {
         color: selected ? color : (warning ? const Color(0xFF5A2E2A) : AppColors.line),
         width: 1.5,
       ),
-      onSelected: (v) => setState(() => v ? _selected.add(term) : _selected.remove(term)),
+      onSelected: (v) => _toggleSymptom(term, v),
+    );
+  }
+
+  /// A symptom button also writes its sentence into the note ("I feel
+  /// dizzy."), so the user does not have to type. Tapping it again takes
+  /// the sentence out.
+  void _toggleSymptom(String term, bool on) {
+    final phrase = presetPhrases[term];
+    setState(() {
+      on ? _selected.add(term) : _selected.remove(term);
+      if (phrase == null) return;
+      var note = _textCtrl.text;
+      if (on && !note.contains(phrase)) {
+        note = note.trim().isEmpty ? phrase : '${note.trimRight()} $phrase';
+      } else if (!on) {
+        note = note.replaceFirst(phrase, '').replaceAll(RegExp(r'  +'), ' ').trim();
+      }
+      _textCtrl.value =
+          TextEditingValue(text: note, selection: TextSelection.collapsed(offset: note.length));
+    });
+  }
+
+  /// Microphone button: speak the note instead of typing it.
+  Future<void> _toggleVoice() async {
+    if (_listening) {
+      await _speech.stop();
+      setState(() => _listening = false);
+      return;
+    }
+    if (!_speechReady) {
+      try {
+        _speechReady = await _speech.initialize(
+          onStatus: (status) {
+            if (mounted && (status == 'done' || status == 'notListening')) {
+              setState(() => _listening = false);
+            }
+          },
+          onError: (_) {
+            if (mounted) setState(() => _listening = false);
+          },
+        );
+      } catch (_) {
+        _speechReady = false;
+      }
+    }
+    if (!mounted) return;
+    if (!_speechReady) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text('Voice input is not available here. Try Chrome or the phone app.')));
+      return;
+    }
+    _textBeforeVoice = _textCtrl.text.trimRight();
+    setState(() => _listening = true);
+    await _speech.listen(
+      listenOptions: SpeechListenOptions(localeId: 'en_US', pauseFor: const Duration(seconds: 4)),
+      onResult: (result) {
+        if (!mounted) return;
+        final words = result.recognizedWords;
+        final note = _textBeforeVoice.isEmpty ? words : '$_textBeforeVoice $words';
+        setState(() => _textCtrl.value =
+            TextEditingValue(text: note, selection: TextSelection.collapsed(offset: note.length)));
+      },
     );
   }
 
@@ -330,19 +402,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _label('How do you feel today?'),
-            TextField(
-              controller: _textCtrl,
-              minLines: 3,
-              maxLines: 6,
-              maxLength: 1000,
-              textCapitalization: TextCapitalization.sentences,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: 'Write a short note, e.g. "I feel dizzy and my stomach hurts"',
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text('Or tap your symptoms', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+            Text('Tap to add to your note',
+                style: text.bodySmall?.copyWith(color: AppColors.muted)),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (label, term) in visible) _chip(label, term),
@@ -362,7 +423,36 @@ class _DiaryScreenState extends State<DiaryScreen> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (label, term) in warningPresets) _chip(label, term, warning: true),
             ]),
-            const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Divider()),
+            const SizedBox(height: 18),
+            Text('Your note', style: text.titleSmall),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _textCtrl,
+              minLines: 3,
+              maxLines: 6,
+              maxLength: 1000,
+              textCapitalization: TextCapitalization.sentences,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Write or speak, e.g. "I feel dizzy and my stomach hurts"',
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: IconButton(
+                    tooltip: _listening ? 'Stop voice input' : 'Speak your note',
+                    onPressed: _toggleVoice,
+                    style: IconButton.styleFrom(
+                      backgroundColor: _listening ? AppColors.seriousStrong : AppColors.tealSoft,
+                    ),
+                    icon: Icon(_listening ? Icons.stop : Icons.mic,
+                        color: _listening ? Colors.white : AppColors.teal),
+                  ),
+                ),
+              ),
+            ),
+            if (_listening)
+              Text('Listening... speak in English.',
+                  style: text.bodySmall?.copyWith(color: AppColors.serious)),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Divider()),
             _label('How strong is it?'),
             _severityScale(),
           ],

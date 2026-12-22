@@ -247,6 +247,7 @@ const _phrases = <String, String>{
   'back pain': 'Back pain',
   'back hurts': 'Back pain',
   'cough': 'Cough',
+  'high fever': 'Hyperpyrexia',
   'fever': 'Body temperature increased',
   'anxious': 'Anxiety',
   'anxiety': 'Anxiety',

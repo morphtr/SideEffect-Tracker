@@ -8,6 +8,7 @@ import '../logic/note_analyzer.dart';
 import '../models/diary_entry.dart';
 import '../models/drug_info.dart';
 import '../models/medicine.dart';
+import '../logic/symptom_history.dart';
 import '../models/user_profile.dart';
 import '../models/report.dart';
 import '../services/api_client.dart';
@@ -213,10 +214,37 @@ class _ReportScreenState extends State<ReportScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
-        children: widget.exampleOnly ? _exampleView(context) : _entryView(context),
-      ),
+      body: Column(children: [
+        // A warning sign stays on screen while the user scrolls the report.
+        if (!widget.exampleOnly &&
+            !_loading &&
+            _analysis != null &&
+            mostSerious(_analysis!.report.symptoms) == AlertLevel.serious)
+          Container(
+            key: const ValueKey('pinned-warning'),
+            margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+            decoration: BoxDecoration(
+              color: AppColors.seriousStrong,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: const Row(children: [
+              Icon(Icons.local_hospital, color: Colors.white, size: 20),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text('Warning sign: see a doctor today',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              ),
+              Call112Button(compact: true),
+            ]),
+          ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+            children: widget.exampleOnly ? _exampleView(context) : _entryView(context),
+          ),
+        ),
+      ]),
     );
   }
 
@@ -293,6 +321,26 @@ class _ReportScreenState extends State<ReportScreen> {
         )
       else if (_analysis != null)
         ..._results(context, _analysis!, entry),
+    ];
+  }
+
+  /// "Your history": how often these symptoms were recorded, how long after
+  /// the linked medicine was started, and a 14-day severity chart.
+  List<Widget> _history(DiaryEntry entry, List<SymptomResult> symptoms) {
+    final terms = {
+      for (final s in symptoms)
+        if (s.term != null) s.term!,
+    };
+    if (terms.isEmpty) return [];
+    final history =
+        symptomHistory(current: entry, terms: terms, entries: _entries, medicines: _medicineList);
+    if (history.isEmpty) return [];
+    return [
+      SymptomHistoryPanel(
+        lines: [for (final h in history) (presetLabel(h.term), h.sentence)],
+        days: severityByDay(terms: terms, entries: _entries),
+      ),
+      const SizedBox(height: 16),
     ];
   }
 
@@ -375,6 +423,7 @@ class _ReportScreenState extends State<ReportScreen> {
             ),
           const SizedBox(height: 12),
         ],
+      ..._history(entry, symptoms),
       const ReportNote(),
       const SizedBox(height: 20),
       OutlinedButton.icon(

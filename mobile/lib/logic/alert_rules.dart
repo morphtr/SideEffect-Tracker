@@ -8,7 +8,7 @@ import '../models/report.dart';
 ///
 ///   * Serious Warning - the symptom is on the safety list below (chest
 ///     pain, difficulty breathing, severe allergic reaction, fainting,
-///     seizure, serious bleeding). This wins over everything else, because a
+///     seizure, high fever, serious bleeding). This wins over everything else, because a
 ///     common side effect can still be serious. The card still shows how
 ///     often it happens.
 ///   * Rare Side Effect   - a known side effect, less than 1 in 100 people
@@ -92,6 +92,7 @@ const redFlagKeywords = <String, List<String>>{
   ],
   'Fainting': ['syncope', 'fainted', 'fainting', 'passed out', 'loss of consciousness'],
   'Seizure': ['seizure', 'convulsion'],
+  'High fever': ['high fever', 'hyperpyrexia', 'very high temperature'],
   'Serious bleeding': [
     'vomiting blood',
     'haematemesis',

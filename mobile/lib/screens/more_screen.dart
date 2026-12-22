@@ -84,8 +84,8 @@ class MoreScreen extends StatelessWidget {
           ]),
           const SizedBox(height: 20),
           _group([
-            _item(context, Icons.rate_review_outlined, 'User Testing', 'Answer 5 short questions',
-                onOpenFeedback),
+            _item(context, Icons.rate_review_outlined, 'User Testing',
+                '3 timed tasks, round 1 vs round 2', onOpenFeedback),
             _item(context, Icons.rule, 'How results are sorted', 'Serious, common, rare, unknown',
                 () => showAlertRulesDialog(context)),
             _item(context, Icons.info_outline, 'About this app', 'Data sources and limits',

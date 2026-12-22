@@ -24,6 +24,7 @@ class LocalStorage {
   static String get _diaryKey => '${userPrefix}diary_entries';
   static String get _disclaimerKey => '${userPrefix}disclaimer_ok';
   static String get _profileKey => '${userPrefix}profile';
+  static String get _takenKey => '${userPrefix}taken';
 
   Future<List<Medicine>> loadMedicines() async {
     final list = await _readList(_medicinesKey);
@@ -46,6 +47,23 @@ class LocalStorage {
   /// User-testing answers of the real participants. Saved for the whole
   /// device (not per account), because participants may use the demo.
   static const _feedbackKey = 'user_testing_feedback';
+
+  /// Week 7 task-based usability test: one item per participant session.
+  /// Shared by all accounts on this device (the observer's device).
+  static const _sessionsKey = 'usability_sessions';
+  static const _changeKey = 'usability_change_note';
+
+  Future<List<Map<String, dynamic>>> loadUsabilitySessions() => _readList(_sessionsKey);
+
+  Future<void> saveUsabilitySessions(List<Map<String, dynamic>> sessions) =>
+      _writeList(_sessionsKey, sessions);
+
+  /// What was changed in the app between round 1 and round 2.
+  Future<String> loadChangeNote() async =>
+      (await SharedPreferences.getInstance()).getString(_changeKey) ?? '';
+
+  Future<void> saveChangeNote(String note) async =>
+      (await SharedPreferences.getInstance()).setString(_changeKey, note);
 
   Future<List<Map<String, dynamic>>> loadFeedback() => _readList(_feedbackKey);
 
@@ -77,6 +95,37 @@ class LocalStorage {
   Future<void> saveProfile(UserProfile profile) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_profileKey, jsonEncode(profile.toJson()));
+  }
+
+  /// My Medicines: IDs of the medicines ticked "Taken" on [day].
+  Future<Set<String>> loadTaken(DateTime day) async {
+    final all = await _readTaken();
+    return {...?all[_dayKey(day)]};
+  }
+
+  /// Keeps only the last 30 days, so the list does not grow forever.
+  Future<void> saveTaken(DateTime day, Set<String> ids) async {
+    final all = await _readTaken();
+    all[_dayKey(day)] = ids.toList();
+    final keep = DateTime.now().subtract(const Duration(days: 30));
+    all.removeWhere((k, _) => DateTime.parse(k).isBefore(keep));
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_takenKey, jsonEncode(all));
+  }
+
+  String _dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<Map<String, List<String>>> _readTaken() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_takenKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      return (jsonDecode(raw) as Map<String, dynamic>)
+          .map((k, v) => MapEntry(k, [for (final id in v as List<dynamic>) id as String]));
+    } catch (_) {
+      return {};
+    }
   }
 
   // ---- helpers ----

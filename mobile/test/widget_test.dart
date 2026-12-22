@@ -3,7 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sideeffect_tracker/main.dart';
+import 'package:sideeffect_tracker/data/symptom_presets.dart';
 import 'package:sideeffect_tracker/logic/health_report.dart';
+import 'package:sideeffect_tracker/logic/note_analyzer.dart';
+import 'package:sideeffect_tracker/logic/symptom_history.dart';
+import 'package:sideeffect_tracker/logic/usability_stats.dart';
+import 'package:sideeffect_tracker/models/diary_entry.dart';
 import 'package:sideeffect_tracker/models/medicine.dart';
 import 'package:sideeffect_tracker/models/user_profile.dart';
 import 'package:sideeffect_tracker/screens/medicine_detail_screen.dart';
@@ -55,7 +60,8 @@ Future<void> addMedicine(WidgetTester tester, String name, {String button = 'Add
 
 /// Diary: chooses symptom buttons, writes an optional description and
 /// presses "Save and Analyze" (which opens the report).
-Future<void> logSymptom(WidgetTester tester, {List<String> chips = const [], String text = ''}) async {
+Future<void> logSymptom(WidgetTester tester,
+    {List<String> chips = const [], String text = ''}) async {
   await openTab(tester, 'Diary');
   for (final c in chips) {
     await tester.tap(find.widgetWithText(FilterChip, c));
@@ -72,10 +78,12 @@ Future<void> logSymptom(WidgetTester tester, {List<String> chips = const [], Str
 Finder rich(String text) => find.textContaining(text, findRichText: true);
 
 /// A fact on a result card: the grey label with its value under it.
-Finder fact(String label, String value) => find.ancestor(
+Finder fact(String label, String value) => find
+    .ancestor(
       of: find.textContaining(value),
       matching: find.ancestor(of: find.text(label), matching: find.byType(Column)),
-    ).first;
+    )
+    .first;
 
 /// The big "next step" card on Home, with this title.
 Finder nextStep(String title) =>
@@ -149,7 +157,7 @@ void main() {
     await openTab(tester, 'More');
     await tester.tap(find.text('User Testing'));
     await tester.pumpAndSettle();
-    expect(find.text('Results (0 of about 10 participants)'), findsOneWidget);
+    expect(find.text('0 participants  |  Round 1: 0  |  Round 2: 0'), findsOneWidget);
   });
 
   testWidgets('Each user has their own medicines', (tester) async {
@@ -304,8 +312,8 @@ void main() {
     await logSymptom(tester, chips: ['Dizziness']);
 
     expect(find.text('Rare Side Effects (1)'), findsOneWidget);
-    expect(find.text('A rare side effect was found. Tell your doctor or pharmacist.'),
-        findsOneWidget);
+    expect(
+        find.text('A rare side effect was found. Tell your doctor or pharmacist.'), findsOneWidget);
     await tester.tap(find.text('Show details'));
     await tester.pumpAndSettle();
     expect(fact('Possibly related medicine', 'Aspirin'), findsOneWidget);
@@ -323,6 +331,11 @@ void main() {
 
     expect(find.text('Seek Medical Attention'), findsOneWidget);
     expect(find.text('Serious Warnings (1)'), findsOneWidget);
+    // Pinned strip and banner both offer a one-tap 112 call.
+    expect(find.byKey(const ValueKey('pinned-warning')), findsOneWidget);
+    expect(find.text('Call 112'), findsNWidgets(2));
+    // Combined check: the card lists each medicine.
+    expect(find.text('Aspirin'), findsWidgets);
     expect(find.text('Common Side Effects (1)'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Serious Warnings (1)')).dy,
         lessThan(tester.getTopLeft(find.text('Common Side Effects (1)')).dy));
@@ -358,6 +371,77 @@ void main() {
 
     await logSymptom(tester, chips: ['Headache']);
     expect(find.text('Add your medicines first'), findsOneWidget);
+  });
+
+  // ---------------- Taken, chips, history ----------------
+
+  testWidgets('My Medicines: one tap marks a medicine as taken today', (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+    expect(find.text('Today: 0 of 1 taken'), findsOneWidget);
+    await tester.tap(find.byTooltip('Mark as taken'));
+    await tester.pumpAndSettle();
+    expect(find.text('Today: 1 of 1 taken'), findsOneWidget);
+    expect(find.text('All medicines taken today.'), findsOneWidget);
+    expect(await const LocalStorage().loadTaken(DateTime.now()), hasLength(1));
+    await tester.tap(find.byTooltip('Taken today (tap to undo)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Today: 0 of 1 taken'), findsOneWidget);
+  });
+
+  testWidgets('Diary: a symptom button writes its sentence into the note', (tester) async {
+    await startApp(tester, tab: 'Diary');
+    final note = find.byType(TextField).first;
+    await tester.tap(find.text('Dizziness'));
+    await tester.pump();
+    await tester.tap(find.text('Stomach pain'));
+    await tester.pump();
+    expect(tester.widget<TextField>(note).controller!.text, 'I feel dizzy. My stomach hurts.');
+    await tester.tap(find.text('Dizziness'));
+    await tester.pump();
+    expect(tester.widget<TextField>(note).controller!.text, 'My stomach hurts.');
+    expect(find.byTooltip('Speak your note'), findsOneWidget);
+  });
+
+  test('Every button sentence is read as the same symptom by the word list', () {
+    for (final entry in presetPhrases.entries) {
+      final found = findSymptomsOffline(entry.value).map((f) => f.term).toList();
+      expect(found, contains(entry.key), reason: entry.value);
+    }
+  });
+
+  test('History: count and days after starting the medicine', () {
+    DiaryEntry e(String id, DateTime at, List<String> s) => DiaryEntry(
+        id: id,
+        text: '',
+        date: at,
+        createdAt: at,
+        startedAt: at,
+        symptoms: s,
+        intensity: 5,
+        medicine: 'Ibuprofen');
+    final entries = [
+      e('1', DateTime(2026, 12, 20, 10), ['Dizziness']),
+      e('2', DateTime(2026, 12, 22, 9), ['Dizziness', 'Headache']),
+    ];
+    final meds = [
+      Medicine(
+          id: 'm',
+          name: 'Ibuprofen',
+          addedAt: DateTime(2026, 12, 17),
+          startDate: DateTime(2026, 12, 17)),
+    ];
+    final h = symptomHistory(
+        current: entries.last, terms: ['Dizziness'], entries: entries, medicines: meds);
+    expect(h.single.count, 2);
+    expect(h.single.daysAfterStart, 3);
+    expect(h.single.sentence, contains('First time 3 days after starting Ibuprofen.'));
+    final days =
+        severityByDay(terms: ['Dizziness'], entries: entries, today: DateTime(2026, 12, 22));
+    expect(days, hasLength(14));
+    expect(days.last.$2, 5);
+    expect(days[days.length - 3].$2, 5); // 20 Dec
+    expect(days[days.length - 2].$2, 0); // 21 Dec: nothing
   });
 
   // ---------------- My Profile ----------------
@@ -408,25 +492,61 @@ void main() {
 
   // ---------------- User Testing (Week 7) ----------------
 
-  testWidgets('User Testing saves a real participant answer', (tester) async {
+  testWidgets('User Testing: timed tasks are saved and compared by round', (tester) async {
     await startApp(tester, tab: 'More');
     await tester.tap(find.text('User Testing'));
     await tester.pumpAndSettle();
+    expect(find.text('No sessions yet. Results appear here after the first participant.'),
+        findsOneWidget);
 
-    expect(find.text('Results (0 of about 10 participants)'), findsOneWidget);
-    expect(find.text('Please answer all 5 questions.'), findsOneWidget);
-    for (var i = 0; i < 4; i++) {
-      await tester.tap(find.text('Yes').at(i));
+    for (var i = 0; i < 3; i++) {
+      final card = find.byKey(ValueKey('task-$i'));
+      await tester.ensureVisible(card);
+      await tester.tap(find.descendant(of: card, matching: find.text('Start')));
+      await tester.pump(Duration(seconds: 10 + i * 5)); // the participant does the task
+      await tester.tap(find.descendant(of: card, matching: find.text('Stop')));
+      await tester.pump();
+      await tester.tap(find.descendant(of: card, matching: find.text('Done alone')));
+      await tester.tap(find.byKey(ValueKey('task-$i-difficulty-2')));
       await tester.pump();
     }
-    await tester.tap(find.byTooltip('4 of 5'));
+    await tester.ensureVisible(find.byKey(const ValueKey('overall-4')));
+    await tester.tap(find.byKey(const ValueKey('overall-4')));
     await tester.pump();
-    await tester.tap(find.text('Submit answers'));
+    await tester.ensureVisible(find.text('Save session'));
+    await tester.tap(find.text('Save session'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Results (1 of about 10 participants)'), findsOneWidget);
-    expect(find.text('Average rating: 4.0 / 5'), findsOneWidget);
-    expect(find.text('Participant 1 · 4/5'), findsOneWidget);
+    expect(find.text('1 participants  |  Round 1: 1  |  Round 2: 0'), findsOneWidget);
+    final saved = await const LocalStorage().loadUsabilitySessions();
+    expect(saved.single['round'], 1);
+    expect([for (final t in saved.single['tasks'] as List) t['seconds']], [10, 15, 20]);
+  });
+
+  test('Usability stats: round 2 faster than round 1', () {
+    Map<String, dynamic> session(int round, int seconds, String result) => {
+          'id': '$round$seconds',
+          'date': '2026-12-22T10:00:00',
+          'participant': 'P',
+          'round': round,
+          'tasks': [
+            for (var i = 0; i < 3; i++)
+              {'seconds': seconds, 'result': result, 'difficulty': 3, 'stuck': ''},
+          ],
+          'overall': 4,
+          'comment': '',
+        };
+    final sessions = [
+      session(1, 40, 'done'),
+      session(1, 60, 'help'),
+      session(2, 25, 'done'),
+      session(2, 25, 'done'),
+    ];
+    expect(taskStats(sessions, 1, 2)!.avgSeconds, 50);
+    expect(taskStats(sessions, 1, 2)!.successRate, 0.5);
+    expect(speedUp(sessions, 2), 50);
+    expect(usabilityCsv(sessions).split('\n').first,
+        startsWith('date,participant,round,task1_seconds'));
   });
 
   // ---------------- Week 4 example (demo menu only) ----------------
@@ -445,8 +565,8 @@ void main() {
     expect(find.text('Example note, your medicines'), findsOneWidget);
     expect(find.text('Medicines: aspirin'), findsOneWidget);
     expect(find.text('Seek Medical Attention'), findsNothing);
-    expect(find.text('A rare side effect was found. Tell your doctor or pharmacist.'),
-        findsOneWidget);
+    expect(
+        find.text('A rare side effect was found. Tell your doctor or pharmacist.'), findsOneWidget);
 
     await tester.tap(find.text('Add a red-flag example (chest pain)'));
     await tester.pumpAndSettle();

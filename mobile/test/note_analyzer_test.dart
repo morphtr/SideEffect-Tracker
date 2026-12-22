@@ -6,7 +6,8 @@ List<String?> terms(String note) => findSymptomsOffline(note).map((f) => f.term)
 
 void main() {
   test('finds everyday words as SIDER terms', () {
-    expect(terms('I feel dizzy and my stomach hurts'), containsAll(['Dizziness', 'Abdominal pain']));
+    expect(
+        terms('I feel dizzy and my stomach hurts'), containsAll(['Dizziness', 'Abdominal pain']));
     expect(terms('My skin is itchy'), ['Pruritus']);
     expect(terms('I felt nausous after lunch'), ['Nausea']);
   });

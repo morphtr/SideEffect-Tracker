@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../logic/alert_rules.dart';
 import '../models/report.dart';
 import '../theme/app_theme.dart';
+import '../utils/date_format.dart';
 
 /// Colours and icon for each result category (report cards, legend).
 class AlertStyle {
@@ -126,6 +128,10 @@ class _ResultCardState extends State<ResultCard> {
               if (intensity != null) IntensityBadge(value: intensity),
             ],
           ),
+          if (symptom.matches.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _PerMedicine(symptom: symptom),
+          ],
           const SizedBox(height: 12),
           Text.rich(TextSpan(children: [
             TextSpan(
@@ -150,6 +156,182 @@ class _ResultCardState extends State<ResultCard> {
               onPressed: () => setState(() => _open = !_open),
               icon: Icon(_open ? Icons.expand_less : Icons.expand_more, size: 20),
               label: Text(_open ? 'Hide details' : 'Show details'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Combined check: the symptom against EACH of the user's medicines, so the
+/// user sees "is it from X or from Y?". Listed for 2 or more: highlighted.
+class _PerMedicine extends StatelessWidget {
+  const _PerMedicine({required this.symptom});
+
+  final SymptomResult symptom;
+
+  static (String, Color) _verdict(DrugMatch m) {
+    if (!m.known) return ('Not listed', AppColors.muted);
+    final f = m.frequency;
+    final pct = (f != null && f.endsWith('%')) ? ' ($f)' : '';
+    return switch (classifyFrequency(m)) {
+      FrequencyClass.common => ('Common$pct', AppColors.common),
+      FrequencyClass.rare => ('Rare$pct', AppColors.rare),
+      FrequencyClass.unknown => ('Listed, frequency unknown', AppColors.unknown),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final known = symptom.knownMatches.length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: AppColors.raised.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final m in symptom.matches)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                Icon(Icons.medication, size: 16, color: _verdict(m).$2),
+                const SizedBox(width: 8),
+                Expanded(child: Text(capitalize(m.drug), style: text.bodyMedium)),
+                Text(_verdict(m).$1,
+                    style: text.bodySmall
+                        ?.copyWith(color: _verdict(m).$2, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          if (known >= 2)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(children: [
+                const Icon(Icons.join_inner, size: 16, color: AppColors.rare),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text('Listed for $known of your medicines: tell your doctor.',
+                      style: text.bodySmall
+                          ?.copyWith(color: AppColors.rare, fontWeight: FontWeight.w600)),
+                ),
+              ]),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One tap calls 112 (opens the phone's dialer).
+class Call112Button extends StatelessWidget {
+  const Call112Button({super.key, this.compact = false});
+
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: AppColors.seriousStrong,
+        minimumSize: compact ? const Size(0, 38) : const Size(0, 46),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+      ),
+      onPressed: () async {
+        final ok = await launchUrl(Uri(scheme: 'tel', path: '112'));
+        if (!ok && context.mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(const SnackBar(content: Text('Call 112 from your phone.')));
+        }
+      },
+      icon: const Icon(Icons.call),
+      label: const Text('Call 112'),
+    );
+  }
+}
+
+/// History of the report's symptoms: a summary sentence per symptom and the
+/// highest severity per day for the last 14 days.
+class SymptomHistoryPanel extends StatelessWidget {
+  const SymptomHistoryPanel({super.key, required this.lines, required this.days});
+
+  /// (symptom name, sentence)
+  final List<(String, String)> lines;
+
+  /// (day, highest severity 0-10), oldest first.
+  final List<(DateTime, int)> days;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    const barArea = 90.0;
+    return AppPanel(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.timeline, size: 20, color: AppColors.teal),
+            const SizedBox(width: 10),
+            Text('Your history', style: text.titleMedium),
+          ]),
+          const SizedBox(height: 10),
+          for (final (name, sentence) in lines)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '$name: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    TextSpan(text: sentence),
+                  ]),
+                  style: text.bodySmall),
+            ),
+          const SizedBox(height: 8),
+          Text('Severity of these symptoms, last ${days.length} days',
+              style: text.bodySmall?.copyWith(color: AppColors.muted)),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: barArea + 22,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < days.length; i++)
+                  Expanded(
+                    child: Semantics(
+                      label: '${friendlyDate(days[i].$1)}: '
+                          '${days[i].$2 == 0 ? 'nothing recorded' : 'severity ${days[i].$2} of 10'}',
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            height: days[i].$2 == 0 ? 3 : barArea * days[i].$2 / 10,
+                            decoration: BoxDecoration(
+                              color:
+                                  days[i].$2 == 0 ? AppColors.raised : intensityColor(days[i].$2),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          SizedBox(
+                            height: 16,
+                            child: Text(
+                              (days.length - 1 - i) % 3 == 0 ? '${days[i].$1.day}' : '',
+                              style: text.labelSmall?.copyWith(color: AppColors.muted),
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -221,6 +403,8 @@ class ReportSummary extends StatelessWidget {
                     'If it is severe or sudden, call 112.',
                     style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.45),
                   ),
+                  const SizedBox(height: 12),
+                  const Call112Button(),
                 ],
               ),
             ),
@@ -303,7 +487,7 @@ void showAlertRulesDialog(BuildContext context) {
     (
       AlertLevel.serious,
       'Safety list: chest pain, difficulty breathing, severe '
-          'allergic reaction, fainting, seizure, serious bleeding',
+          'allergic reaction, fainting, seizure, high fever, serious bleeding',
       'Seek medical attention (112 if severe). Shown first, even if the side effect is common.'
     ),
     (
