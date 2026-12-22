@@ -32,7 +32,7 @@ Future<void> startApp(WidgetTester tester,
   await const LocalStorage().acceptDisclaimer();
   await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: offline, gemini: gemini)));
   await tester.pumpAndSettle();
-  if (tab != 'Home') await openTab(tester, tab);
+  if (tab != 'Search') await openTab(tester, tab);
 }
 
 /// Closes the first-start "not medical advice" dialog.
@@ -138,18 +138,18 @@ void main() {
     await acceptDisclaimer(tester);
 
     expect(find.text('Demo Mode (sample data)'), findsOneWidget);
-    expect(find.text('2 medicines added'), findsOneWidget);
-    // The sample chest-pain entry gives a safety warning at the top of Home.
+    // Medicines and today's entry are there, so the next step is the report.
+    expect(nextStep('Check your side effect report'), findsOneWidget);
+    // The sample chest-pain entry gives a safety warning at the top.
     expect(find.text('Important safety warning'), findsOneWidget);
 
     await openTab(tester, 'Medicines');
-    expect(find.text('Aspirin'), findsOneWidget);
-    expect(find.text('Ibuprofen'), findsOneWidget);
-    expect(find.text('09:00'), findsOneWidget);
+    expect(find.text('2 medicines saved'), findsOneWidget);
+    expect(find.text('Aspirin'), findsWidgets);
+    expect(find.text('Ibuprofen'), findsWidgets);
+    expect(find.text('09:00'), findsWidgets);
 
-    await openTab(tester, 'Home');
-    await tester.tap(find.byTooltip('Account'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'More');
     await tester.tap(find.text('User Testing'));
     await tester.pumpAndSettle();
     expect(find.text('Results (0 of about 10 participants)'), findsOneWidget);
@@ -158,11 +158,9 @@ void main() {
   testWidgets('Each user has their own medicines', (tester) async {
     await startApp(tester);
     await addMedicine(tester, 'Aspirin');
-    expect(find.text('Aspirin'), findsOneWidget);
+    expect(find.text('Aspirin'), findsWidgets);
 
-    await openTab(tester, 'Home');
-    await tester.tap(find.byTooltip('Account'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'More');
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create account').first);
@@ -179,21 +177,37 @@ void main() {
     expect(find.text('No medicines yet'), findsOneWidget);
   });
 
-  // ---------------- Home ----------------
+  // ---------------- Search ----------------
 
-  testWidgets('Home shows the 3 steps and the next step', (tester) async {
-    await startApp(tester, tab: 'Home');
-    expect(find.text('Get started in 3 steps'), findsOneWidget);
-    expect(nextStep('My Medicines'), findsOneWidget);
-    expect(find.text('Symptom Diary'), findsOneWidget);
-    expect(find.text('Side Effect Report'), findsOneWidget);
+  testWidgets('Search: next step card, medicine search and recent searches', (tester) async {
+    await startApp(tester, tab: 'Search');
+    expect(find.text('What would you like to search?'), findsOneWidget);
+    expect(nextStep('Add your medicines'), findsOneWidget);
 
-    await tester.tap(find.text('My Medicines'));
+    await tester.enterText(find.byType(TextField), 'aspirin');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('Common Side Effects (1)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Recent searches'), findsOneWidget);
+    expect(find.text('aspirin'), findsOneWidget);
+
+    await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await addMedicine(tester, 'Aspirin');
-    await openTab(tester, 'Home');
-    expect(find.text('1 medicine added'), findsOneWidget);
-    expect(nextStep('Symptom Diary'), findsOneWidget);
+    await openTab(tester, 'Search');
+    expect(nextStep("Log today's symptoms"), findsOneWidget);
+  });
+
+  testWidgets('My Medicines: Taken button fills the daily ring', (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+    expect(find.text('0%'), findsOneWidget);
+    await tester.tap(find.text('Mark taken'));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Great, all medicines taken today!'), findsOneWidget);
   });
 
   // ---------------- My Medicines (Weeks 2 and 5) ----------------
@@ -203,7 +217,7 @@ void main() {
     expect(find.text('No medicines yet'), findsOneWidget);
 
     await addMedicine(tester, 'Aspirin');
-    expect(find.text('Aspirin'), findsOneWidget);
+    expect(find.text('Aspirin'), findsWidgets);
 
     await tester.tap(find.byTooltip('Options'));
     await tester.pumpAndSettle();
@@ -213,7 +227,7 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), '500 mg');
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
-    expect(find.text('500 mg'), findsOneWidget);
+    expect(find.text('500 mg'), findsWidgets);
 
     await tester.tap(find.byTooltip('Options'));
     await tester.pumpAndSettle();
@@ -238,7 +252,7 @@ void main() {
   testWidgets('Week 5: spelling mistake is corrected by the backend', (tester) async {
     await startApp(tester);
     await addMedicine(tester, 'asprin');
-    expect(find.text('Aspirin'), findsOneWidget);
+    expect(find.text('Aspirin'), findsWidgets);
   });
 
   testWidgets('Week 5: unknown drug is not added', (tester) async {
@@ -255,14 +269,14 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save anyway'));
     await tester.pumpAndSettle();
-    expect(find.text('Aspirin'), findsOneWidget);
+    expect(find.text('Aspirin'), findsWidgets);
     expect(find.text('Not checked yet (server offline). Tap to check.'), findsOneWidget);
   });
 
   testWidgets('Medicine details: Common and Rare Side Effects', (tester) async {
     await startApp(tester);
     await addMedicine(tester, 'Aspirin');
-    await tester.tap(find.text('Aspirin'));
+    await tester.tap(find.text('Aspirin').last); // the row under "All medicines"
     await tester.pumpAndSettle();
 
     expect(find.text('Common Side Effects (1)'), findsOneWidget);
@@ -372,7 +386,7 @@ void main() {
   // ---------------- User Testing (Week 7) ----------------
 
   testWidgets('User Testing saves a real participant answer', (tester) async {
-    await startApp(tester, tab: 'Home');
+    await startApp(tester, tab: 'Search');
     await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('User Testing'));

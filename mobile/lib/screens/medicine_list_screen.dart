@@ -29,6 +29,7 @@ class MedicineListScreen extends StatefulWidget {
 class _MedicineListScreenState extends State<MedicineListScreen> {
   final _storage = const LocalStorage();
   List<Medicine> _medicines = [];
+  Set<String> _taken = {}; // IDs marked "Taken" today
   bool _loading = true;
 
   @override
@@ -45,11 +46,19 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
 
   Future<void> _load() async {
     final meds = await _storage.loadMedicines();
+    final taken = await _storage.loadTaken(DateTime.now());
     if (!mounted) return;
     setState(() {
       _medicines = meds;
+      _taken = taken.where((id) => meds.any((m) => m.id == id)).toSet();
       _loading = false;
     });
+  }
+
+  /// "Taken" button on a Today card: tap again to undo.
+  void _toggleTaken(Medicine m) {
+    setState(() => _taken.contains(m.id) ? _taken.remove(m.id) : _taken.add(m.id));
+    _storage.saveTaken(DateTime.now(), _taken);
   }
 
   Future<void> _save() => _storage.saveMedicines(_medicines);
@@ -147,8 +156,21 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final today = [..._medicines]..sort((a, b) => (a.time ?? '99').compareTo(b.time ?? '99'));
     return Scaffold(
-      appBar: AppBar(title: const Text('My Medicines')),
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('My Medicines'),
+            Text(
+              '${_medicines.length} medicine${_medicines.length == 1 ? '' : 's'} saved',
+              style: text.bodySmall?.copyWith(color: AppColors.muted),
+            ),
+          ],
+        ),
+      ),
       floatingActionButton: _medicines.isEmpty
           ? null
           : FloatingActionButton.extended(
@@ -173,14 +195,137 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                     ),
                   )
                 else ...[
+                  _adherenceCard(context),
+                  const SizedBox(height: 24),
+                  Text('Today', style: text.titleMedium),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 178,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: today.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (_, i) => _todayCard(today[i]),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text('All medicines', style: text.titleMedium),
                   Text('Tap a medicine to see its common and rare side effects.',
-                      style:
-                          Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted)),
-                  const SizedBox(height: 14),
+                      style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                  const SizedBox(height: 12),
                   for (final m in _medicines) _medicineCard(m),
                 ],
               ],
             ),
+    );
+  }
+
+  /// Ring with the share of today's medicines marked "Taken".
+  Widget _adherenceCard(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final total = _medicines.length;
+    final done = _taken.length;
+    final percent = total == 0 ? 0 : (done * 100 / total).round();
+    return AppPanel(
+      padding: const EdgeInsets.all(18),
+      child: Row(children: [
+        SizedBox(
+          width: 92,
+          height: 92,
+          child: Stack(fit: StackFit.expand, children: [
+            CircularProgressIndicator(
+              value: total == 0 ? 0 : done / total,
+              strokeWidth: 9,
+              strokeCap: StrokeCap.round,
+              backgroundColor: AppColors.raised,
+              color: AppColors.teal,
+            ),
+            Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('$percent%', style: text.titleLarge),
+                Text('taken', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+              ]),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(formatDate(DateTime.now()),
+                  style: text.bodySmall?.copyWith(color: AppColors.muted)),
+              const SizedBox(height: 8),
+              Row(children: [
+                const Icon(Icons.check_circle, size: 18, color: AppColors.teal),
+                const SizedBox(width: 6),
+                Text('$done taken', style: text.bodyMedium),
+                const SizedBox(width: 14),
+                const Icon(Icons.radio_button_unchecked, size: 18, color: AppColors.muted),
+                const SizedBox(width: 6),
+                Text('${total - done} waiting', style: text.bodyMedium),
+              ]),
+              const SizedBox(height: 8),
+              Text(
+                done == total
+                    ? 'Great, all medicines taken today!'
+                    : 'Tap "Taken" after each dose.',
+                style: text.bodySmall
+                    ?.copyWith(color: done == total ? AppColors.teal : AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// A card in the "Today" row: name, dose, time and the "Taken" button.
+  Widget _todayCard(Medicine m) {
+    final text = Theme.of(context).textTheme;
+    final taken = _taken.contains(m.id);
+    return Container(
+      width: 168,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(
+            color: taken ? AppColors.teal.withValues(alpha: 0.6) : AppColors.line, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const IconTile(Icons.medication, size: 36),
+            const Spacer(),
+            if (m.time != null)
+              Text(m.time!, style: text.labelMedium?.copyWith(color: AppColors.muted)),
+          ]),
+          const SizedBox(height: 10),
+          Text(m.name, style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(m.dose ?? 'No dose set',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodySmall?.copyWith(color: AppColors.muted)),
+          const Spacer(),
+          SizedBox(
+            width: double.infinity,
+            child: taken
+                ? FilledButton.icon(
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                    onPressed: () => _toggleTaken(m),
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Taken'),
+                  )
+                : OutlinedButton(
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                    onPressed: () => _toggleTaken(m),
+                    child: const Text('Mark taken'),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 

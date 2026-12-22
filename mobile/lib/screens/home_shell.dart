@@ -7,11 +7,12 @@ import '../services/local_storage.dart';
 import '../widgets/app_logo.dart';
 import 'diary_screen.dart';
 import 'feedback_screen.dart';
-import 'home_screen.dart';
 import 'medicine_list_screen.dart';
+import 'more_screen.dart';
 import 'report_screen.dart';
+import 'search_screen.dart';
 
-/// Holds the 4 main screens.
+/// Holds the 5 main screens: Search, Medicines, Diary, Reports, More.
 /// Phone: bottom navigation bar. Wide screen (tablet / browser): a dark
 /// side menu on the left. IndexedStack keeps each screen alive, so
 /// switching tabs does not lose what the user was typing.
@@ -45,10 +46,11 @@ class _HomeShellState extends State<HomeShell> {
   static const _home = 0, _diaryTab = 2, _report = 3;
 
   static const _destinations = [
-    _Destination(Icons.home_outlined, Icons.home, 'Home'),
+    _Destination(Icons.search, Icons.search, 'Search'),
     _Destination(Icons.medication_outlined, Icons.medication, 'Medicines'),
     _Destination(Icons.edit_note_outlined, Icons.edit_note, 'Diary'),
     _Destination(Icons.assignment_outlined, Icons.assignment, 'Reports'),
+    _Destination(Icons.more_horiz, Icons.more_horiz, 'More'),
   ];
 
   int _currentIndex = _startTab();
@@ -60,7 +62,8 @@ class _HomeShellState extends State<HomeShell> {
   /// Web demo only: ".../app/?tab=diary" opens the Diary tab directly.
   /// On the phone there is no "?tab=", so the app starts on Home (0).
   static int _startTab() {
-    const tabs = ['home', 'medicines', 'diary', 'report'];
+    const tabs = ['home', 'medicines', 'diary', 'report', 'more'];
+    if (Uri.base.queryParameters['tab'] == 'search') return 0;
     // (also accepts "reports")
     if (Uri.base.queryParameters['tab'] == 'reports') return 3;
     final index = tabs.indexOf(Uri.base.queryParameters['tab'] ?? '');
@@ -140,12 +143,12 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      HomeScreen(
+      SearchScreen(
         key: ValueKey('home$_homeVersion'),
+        api: widget.api,
         user: widget.user,
         onOpenTab: _open,
         onAnalyze: _analyze,
-        onOpenFeedback: _openFeedback,
         onSignOut: widget.onSignOut,
       ),
       MedicineListScreen(
@@ -171,6 +174,7 @@ class _HomeShellState extends State<HomeShell> {
         )
       else
         const SizedBox.shrink(),
+      MoreScreen(user: widget.user, onOpenFeedback: _openFeedback, onSignOut: widget.onSignOut),
     ];
     final body = IndexedStack(index: _currentIndex, children: screens);
 
