@@ -4,6 +4,7 @@ import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
 import 'services/api_client.dart';
 import 'services/auth_service.dart';
+import 'theme/app_theme.dart';
 
 void main() {
   runApp(SideEffectTrackerApp(api: ApiClient()));
@@ -15,55 +16,12 @@ class SideEffectTrackerApp extends StatelessWidget {
   /// Connection to the backend (tests pass a fake one).
   final ApiClient api;
 
-  static const seed = Color(0xFF14A79A); // turquoise
-
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: seed).copyWith(
-      primary: const Color(0xFF0F7A70), // dark turquoise / green
-      primaryContainer: const Color(0xFFD5F3EF),
-    );
     return MaterialApp(
       title: 'SideEffect Tracker',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: scheme,
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF5FAF9),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF5FAF9),
-          surfaceTintColor: Colors.transparent,
-          centerTitle: false,
-          titleTextStyle: TextStyle(
-              fontSize: 26, fontWeight: FontWeight.w800, color: Color(0xFF0F2E2B)),
-        ),
-        cardTheme: CardThemeData(
-          elevation: 0,
-          color: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFDCE8E6)),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: const Color(0xFFF7FAF9),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: Colors.white,
-          indicatorColor: scheme.primaryContainer,
-          surfaceTintColor: Colors.transparent,
-        ),
-        chipTheme: const ChipThemeData(
-          shape: StadiumBorder(side: BorderSide(color: Color(0xFFDCE8E6))),
-        ),
-      ),
+      theme: buildAppTheme(),
       home: AuthGate(api: api),
     );
   }

@@ -77,8 +77,8 @@ Future<NoteAnalysis> analyzeEntry(ApiClient api, DiaryEntry entry, List<String> 
   NoteAnalysis? fromButtons;
   if (buttons.isNotEmpty) {
     final json = await api.checkSideEffects(medicines, buttons);
-    fromButtons = _build(AnalysisSource.selected,
-        [for (final t in buttons) FoundSymptom(t, t, 'selected')], json);
+    fromButtons = _build(
+        AnalysisSource.selected, [for (final t in buttons) FoundSymptom(t, t, 'selected')], json);
   }
 
   final result = NoteAnalysis(
@@ -106,8 +106,7 @@ NoteAnalysis? cachedAnalysis(String entryId) {
   return found;
 }
 
-Future<NoteAnalysis> analyzeNote(
-    ApiClient api, List<String> medicines, String note) async {
+Future<NoteAnalysis> analyzeNote(ApiClient api, List<String> medicines, String note) async {
   try {
     final json = await api.analyzeNote(medicines, note);
     final found = [
@@ -133,10 +132,8 @@ Future<NoteAnalysis> analyzeNote(
 
 /// Backend answer -> the report model the alert rules use:
 /// one [SymptomResult] per symptom, one [DrugMatch] per medicine.
-NoteAnalysis _build(
-    AnalysisSource source, List<FoundSymptom> found, Map<String, dynamic> json) {
-  final checked = (json['medicines_checked'] as List<dynamic>? ?? [])
-      .cast<Map<String, dynamic>>();
+NoteAnalysis _build(AnalysisSource source, List<FoundSymptom> found, Map<String, dynamic> json) {
+  final checked = (json['medicines_checked'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
   final drugs = [
     for (final m in checked)
       if (m['found'] == true) m['matched_drug'] as String,
@@ -145,8 +142,7 @@ NoteAnalysis _build(
     for (final m in checked)
       if (m['found'] != true) m['query'] as String,
   ];
-  final matches = (json['matches'] as List<dynamic>? ?? [])
-      .cast<Map<String, dynamic>>();
+  final matches = (json['matches'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
 
   final symptoms = <SymptomResult>[];
   final seen = <String>{};

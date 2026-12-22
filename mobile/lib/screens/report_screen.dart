@@ -12,6 +12,7 @@ import '../models/report.dart';
 import '../services/api_client.dart';
 import '../services/export/export.dart';
 import '../services/local_storage.dart';
+import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 import '../widgets/report_widgets.dart';
 
@@ -203,7 +204,7 @@ class _ReportScreenState extends State<ReportScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
         children: widget.exampleOnly ? _exampleView(context) : _entryView(context),
       ),
     );
@@ -215,8 +216,7 @@ class _ReportScreenState extends State<ReportScreen> {
         EmptyStateCard(
           icon: Icons.edit_note,
           title: 'No symptoms recorded yet',
-          text: 'Step 2: record how you feel in the Symptom Diary. '
-              'Your report will appear here.',
+          text: 'Record how you feel in the Symptom Diary. Your report appears here.',
           action: widget.onWriteNote == null
               ? null
               : FilledButton.icon(
@@ -228,33 +228,40 @@ class _ReportScreenState extends State<ReportScreen> {
     }
     final entry = _entry!;
     return [
-      DropdownButtonFormField<String>(
-        key: ValueKey(entry.id),
-        initialValue: entry.id,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Symptom entry'),
-        items: [
-          for (final e in _entries)
-            DropdownMenuItem(
-              value: e.id,
-              child: Text('${friendlyDate(e.start)} · ${_entryTitle(e)}',
-                  overflow: TextOverflow.ellipsis),
+      AppPanel(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String>(
+              key: ValueKey(entry.id),
+              initialValue: entry.id,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Symptom entry'),
+              items: [
+                for (final e in _entries)
+                  DropdownMenuItem(
+                    value: e.id,
+                    child: Text('${friendlyDate(e.start)}: ${_entryTitle(e)}',
+                        overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (id) {
+                setState(() => _entry = _entries.firstWhere((e) => e.id == id));
+                _analyse();
+              },
             ),
-        ],
-        onChanged: (id) {
-          setState(() => _entry = _entries.firstWhere((e) => e.id == id));
-          _analyse();
-        },
+            const SizedBox(height: 12),
+            _entryFacts(context, entry),
+          ],
+        ),
       ),
-      const SizedBox(height: 8),
-      _entryFacts(context, entry),
-      const SizedBox(height: 12),
+      const SizedBox(height: 16),
       if (_medicines.isEmpty)
         EmptyStateCard(
           icon: Icons.medication_outlined,
           title: 'Add your medicines first',
-          text: 'Your symptoms are compared with the known side effects of the '
-              'medicines you take.',
+          text: 'Your symptoms are compared with the side effects of your medicines.',
           action: widget.onAddMedicine == null
               ? null
               : FilledButton.icon(
@@ -284,16 +291,31 @@ class _ReportScreenState extends State<ReportScreen> {
 
   Widget _entryFacts(BuildContext context, DiaryEntry e) {
     final facts = [
-      e.startedAt == null ? friendlyDate(e.date) : '${friendlyDate(e.start)}, ${formatTime(e.start)}',
-      if (e.intensity != null) 'Severity ${e.intensity}/10',
-      if (e.medicine != null) 'Linked to ${e.medicine}',
+      (
+        Icons.schedule,
+        e.startedAt == null
+            ? friendlyDate(e.date)
+            : '${friendlyDate(e.start)}, ${formatTime(e.start)}'
+      ),
+      if (e.intensity != null) (Icons.speed, 'Severity ${e.intensity}/10'),
+      if (e.medicine != null) (Icons.medication_outlined, 'Linked to ${e.medicine}'),
     ];
+    final small = Theme.of(context).textTheme.bodySmall;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(facts.join(' · '), style: Theme.of(context).textTheme.bodyMedium),
-        if (e.text.isNotEmpty && e.symptoms.isNotEmpty)
-          Text('"${e.text}"', style: const TextStyle(fontStyle: FontStyle.italic)),
+        Wrap(spacing: 14, runSpacing: 6, children: [
+          for (final (icon, text) in facts)
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 16, color: AppColors.muted),
+              const SizedBox(width: 5),
+              Text(text, style: small?.copyWith(color: AppColors.muted)),
+            ]),
+        ]),
+        if (e.text.isNotEmpty && e.symptoms.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('"${e.text}"', style: small?.copyWith(fontStyle: FontStyle.italic)),
+        ],
       ],
     );
   }
@@ -307,7 +329,7 @@ class _ReportScreenState extends State<ReportScreen> {
     return [
       ReportSummary(symptoms: symptoms),
       if (a.source != AnalysisSource.selected) ...[
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         SourceLine(gemini: a.source == AnalysisSource.gemini),
       ],
       if (a.medicinesNotFound.isNotEmpty)
@@ -318,25 +340,32 @@ class _ReportScreenState extends State<ReportScreen> {
               'These medicines could not be checked.',
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ),
-      const SizedBox(height: 14),
+      const SizedBox(height: 24),
       for (final level in reportOrder)
         if (byLevel[level] != null) ...[
-          Text('${_sectionTitle(level)} (${byLevel[level]!.length})',
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w800, color: styleFor(level).color)),
-          const SizedBox(height: 8),
+          Row(children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(color: styleFor(level).color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 10),
+            Text('${_sectionTitle(level)} (${byLevel[level]!.length})',
+                style: Theme.of(context).textTheme.titleMedium),
+          ]),
+          const SizedBox(height: 10),
           for (final s in byLevel[level]!)
             ResultCard(
               symptom: s,
               intensity: entry.intensity,
               label: entry.symptoms.contains(s.term) ? presetLabel(s.term!) : null,
             ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
         ],
       const ReportNote(),
-      const SizedBox(height: 16),
+      const SizedBox(height: 20),
       OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+        style: OutlinedButton.styleFrom(backgroundColor: AppColors.surface),
         onPressed: _print,
         icon: const Icon(Icons.print_outlined),
         label: const Text('Print / Save PDF for your doctor'),
@@ -384,8 +413,9 @@ class _ReportScreenState extends State<ReportScreen> {
           _buildExample();
         },
       ),
+      const SizedBox(height: 8),
       ReportSummary(symptoms: symptoms),
-      const SizedBox(height: 12),
+      const SizedBox(height: 16),
       for (final s in symptoms) ResultCard(symptom: s),
       const ReportNote(),
     ];

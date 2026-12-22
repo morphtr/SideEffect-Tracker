@@ -78,13 +78,11 @@ class ApiClient {
   /// Student 2's Gemini function):
   /// diary note + medicines in -> symptoms, SIDER matches, openFDA counts out.
   Future<Map<String, dynamic>> analyzeNote(List<String> medicines, String note) =>
-      _postJson('/analyze-note', {'medicines': medicines, 'note': note},
-          timeout: _analyzeTimeout);
+      _postJson('/analyze-note', {'medicines': medicines, 'note': note}, timeout: _analyzeTimeout);
 
   /// WEEK 6 — POST /check-side-effects (no Gemini): used when Gemini is not
   /// available and the app found the symptoms itself.
-  Future<Map<String, dynamic>> checkSideEffects(
-          List<String> medicines, List<String> symptoms) =>
+  Future<Map<String, dynamic>> checkSideEffects(List<String> medicines, List<String> symptoms) =>
       _postJson('/check-side-effects', {'medicines': medicines, 'symptoms': symptoms},
           timeout: _analyzeTimeout);
 

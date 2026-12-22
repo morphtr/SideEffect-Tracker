@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/export/export.dart';
 import '../services/local_storage.dart';
+import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 
 /// WEEK 7 — User Testing: about 10 real participants try the app and answer
@@ -53,8 +54,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     super.dispose();
   }
 
-  bool get _complete =>
-      _answers.length == FeedbackScreen.questions.length && _rating != null;
+  bool get _complete => _answers.length == FeedbackScreen.questions.length && _rating != null;
 
   Future<void> _submit() async {
     if (!_complete) return;
@@ -116,13 +116,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
               children: [
-                const Text(
-                  'After trying the app, please answer these questions. '
-                  'Your honest answers help us improve it.',
+                Text(
+                  'After trying the app, please answer these questions.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 _form(context),
                 const SizedBox(height: 24),
                 _results(context),
@@ -134,7 +134,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
   Widget _form(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -147,14 +147,13 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             for (var i = 0; i < FeedbackScreen.questions.length; i++) ...[
               const SizedBox(height: 18),
               Text('${i + 1}. ${FeedbackScreen.questions[i]}',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  style: Theme.of(context).textTheme.titleSmall),
               const SizedBox(height: 8),
               SegmentedButton<String>(
                 emptySelectionAllowed: true,
                 showSelectedIcon: false,
                 segments: [
-                  for (final a in FeedbackScreen.answers)
-                    ButtonSegment(value: a, label: Text(a)),
+                  for (final a in FeedbackScreen.answers) ButtonSegment(value: a, label: Text(a)),
                 ],
                 selected: {if (_answers[i] != null) _answers[i]!},
                 onSelectionChanged: (s) => setState(() {
@@ -168,7 +167,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             ],
             const SizedBox(height: 18),
             const Text('5. ${FeedbackScreen.ratingQuestion}',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -194,7 +193,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
             ),
             const SizedBox(height: 14),
             FilledButton.icon(
-              style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
               onPressed: _complete ? _submit : null,
               icon: const Icon(Icons.send),
               label: const Text('Submit answers'),
@@ -219,7 +217,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         Row(children: [
           Expanded(
             child: Text('Results ($n of about 10 participants)',
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                style: Theme.of(context).textTheme.titleLarge),
           ),
           if (n > 0)
             TextButton.icon(
@@ -229,8 +227,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         ]),
         const SizedBox(height: 6),
         if (n == 0)
-          const Text('No answers yet. Results appear here after the first participant '
-              'submits the form.')
+          Text('No answers yet. Results appear after the first participant submits the form.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted))
         else ...[
           Card(
             child: Padding(
@@ -255,7 +253,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           ),
           for (final r in _saved.reversed)
             Card(
-              margin: const EdgeInsets.symmetric(vertical: 4),
+              margin: const EdgeInsets.only(top: 10),
               child: ListTile(
                 title: Text('${r['participant']} · ${r['rating']}/5'),
                 subtitle: Text([
@@ -283,7 +281,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       final a = (r['answers'] as List)[question] as String;
       counts[a] = (counts[a] ?? 0) + 1;
     }
-    const colors = {'Yes': Color(0xFF1B7A3D), 'Partly': Color(0xFFE0A100), 'No': Color(0xFFB3261E)};
+    const colors = {'Yes': AppColors.common, 'Partly': Color(0xFFE0A100), 'No': AppColors.serious};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

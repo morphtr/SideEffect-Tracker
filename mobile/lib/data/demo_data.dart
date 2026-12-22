@@ -8,8 +8,7 @@ import '../services/local_storage.dart';
 /// from real participants.)
 Future<void> seedDemoData() async {
   const storage = LocalStorage();
-  if ((await storage.loadMedicines()).isNotEmpty ||
-      (await storage.loadDiaryEntries()).isNotEmpty) {
+  if ((await storage.loadMedicines()).isNotEmpty || (await storage.loadDiaryEntries()).isNotEmpty) {
     return;
   }
   final now = DateTime.now();

@@ -69,6 +69,16 @@ Future<void> logSymptom(WidgetTester tester, {List<String> chips = const [], Str
 
 Finder rich(String text) => find.textContaining(text, findRichText: true);
 
+/// A fact on a result card: the grey label with its value under it.
+Finder fact(String label, String value) => find.ancestor(
+      of: find.textContaining(value),
+      matching: find.ancestor(of: find.text(label), matching: find.byType(Column)),
+    ).first;
+
+/// The big "next step" card on Home, with this title.
+Finder nextStep(String title) =>
+    find.descendant(of: find.byKey(const ValueKey('next-step')), matching: find.text(title));
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -121,7 +131,7 @@ void main() {
     tallScreen(tester);
     await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Try Demo Mode (sample data)'));
+    await tester.tap(find.text('Try Demo Mode'));
     await tester.pumpAndSettle();
     await acceptDisclaimer(tester);
 
@@ -170,7 +180,7 @@ void main() {
   testWidgets('Home shows the 3 steps and the next step', (tester) async {
     await startApp(tester, tab: 'Home');
     expect(find.text('Get started in 3 steps'), findsOneWidget);
-    expect(find.text('STEP 1 · NEXT STEP'), findsOneWidget);
+    expect(nextStep('My Medicines'), findsOneWidget);
     expect(find.text('Symptom Diary'), findsOneWidget);
     expect(find.text('Side Effect Report'), findsOneWidget);
 
@@ -179,7 +189,7 @@ void main() {
     await addMedicine(tester, 'Aspirin');
     await openTab(tester, 'Home');
     expect(find.text('1 medicine added'), findsOneWidget);
-    expect(find.text('STEP 2 · NEXT STEP'), findsOneWidget);
+    expect(nextStep('Symptom Diary'), findsOneWidget);
   });
 
   // ---------------- My Medicines (Weeks 2 and 5) ----------------
@@ -297,10 +307,11 @@ void main() {
     expect(find.text('Rare Side Effects (1)'), findsOneWidget);
     expect(find.text('A rare side effect was found. Tell your doctor or pharmacist.'),
         findsOneWidget);
-    expect(rich('Possibly related medicine: Aspirin'), findsOneWidget);
-    expect(rich('Rare (less than 1 in 100 people): Aspirin (infrequent)'), findsOneWidget);
-    expect(rich('Your severity: 3 / 10'), findsOneWidget);
-    expect(rich('openFDA: 1234 reports with Aspirin'), findsOneWidget);
+    expect(fact('Possibly related medicine', 'Aspirin'), findsOneWidget);
+    expect(fact('How common', 'Rare (less than 1 in 100 people): Aspirin (infrequent)'),
+        findsOneWidget);
+    expect(fact('Your severity', '3 / 10'), findsOneWidget);
+    expect(fact('openFDA reports', '1234 with Aspirin'), findsOneWidget);
     expect(find.textContaining('Next step: Tell your doctor or pharmacist'), findsOneWidget);
   });
 

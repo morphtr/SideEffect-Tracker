@@ -55,8 +55,7 @@ class DiaryEntry {
         date: DateTime.parse(json['date'] as String),
         createdAt: DateTime.parse(json['createdAt'] as String),
         symptoms: (json['symptoms'] as List<dynamic>? ?? []).cast<String>(),
-        startedAt:
-            json['startedAt'] == null ? null : DateTime.parse(json['startedAt'] as String),
+        startedAt: json['startedAt'] == null ? null : DateTime.parse(json['startedAt'] as String),
         intensity: json['intensity'] as int?,
         medicine: json['medicine'] as String?,
         bodyArea: json['bodyArea'] as String?,

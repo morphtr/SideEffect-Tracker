@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
 import '../widgets/app_logo.dart';
 
 /// Sign-in / sign-up screen (accounts are kept on the phone, see
@@ -65,32 +66,28 @@ class _LoginScreenState extends State<LoginScreen> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF004D40), Color(0xFF00897B), Color(0xFF4DB6AC)],
-          ),
-        ),
+        color: AppColors.canvas,
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const AppLogo(size: 76),
-                    const SizedBox(height: 14),
-                    const Text('SideEffect Tracker',
-                        style: TextStyle(
-                            color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    const Text('Your medicines, your diary, your side effects',
-                        style: TextStyle(color: Colors.white70)),
+                    const Align(
+                        alignment: Alignment.centerLeft, child: AppLogo(size: 64, dark: true)),
                     const SizedBox(height: 24),
+                    Text('SideEffect Tracker', style: Theme.of(context).textTheme.headlineMedium),
+                    const SizedBox(height: 6),
+                    Text('Track your medicines and symptoms, and see which may be side effects.',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyLarge
+                            ?.copyWith(color: AppColors.muted)),
+                    const SizedBox(height: 28),
                     Card(
-                      elevation: 6,
                       child: Padding(
                         padding: const EdgeInsets.all(20),
                         child: Form(
@@ -143,8 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     icon: Icon(_hidePassword
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined),
-                                    onPressed: () =>
-                                        setState(() => _hidePassword = !_hidePassword),
+                                    onPressed: () => setState(() => _hidePassword = !_hidePassword),
                                   ),
                                 ),
                                 validator: (v) => (v ?? '').length < AuthService.minPasswordLength
@@ -174,8 +170,6 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 18),
                               FilledButton(
                                 onPressed: _busy ? null : _submit,
-                                style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(vertical: 14)),
                                 child: _busy
                                     ? const SizedBox(
                                         width: 20,
@@ -185,23 +179,22 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 10),
                               OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(vertical: 14)),
                                 onPressed: _busy ? null : () => _run(widget.auth.signInDemo),
                                 icon: const Icon(Icons.play_circle_outline),
-                                label: const Text('Try Demo Mode (sample data)'),
+                                label: const Text('Try Demo Mode'),
                               ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Educational prototype — not medical advice.\n'
+                    const SizedBox(height: 20),
+                    Text(
+                      'Educational prototype, not medical advice.\n'
                       'Your account and data stay on this device.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                      style:
+                          Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted),
                     ),
                   ],
                 ),

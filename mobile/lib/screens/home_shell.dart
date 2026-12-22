@@ -126,8 +126,8 @@ class _HomeShellState extends State<HomeShell> {
         _currentIndex = index;
       });
 
-  void _openFeedback() => Navigator.of(context)
-      .push(MaterialPageRoute<void>(builder: (_) => const FeedbackScreen()));
+  void _openFeedback() =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FeedbackScreen()));
 
   /// "Save and Analyze" / "View report": open the report for that entry.
   void _analyze(DiaryEntry entry) => setState(() {
@@ -186,8 +186,8 @@ class _HomeShellState extends State<HomeShell> {
             // Content in a centred column, like a web page.
             Expanded(
               child: Center(
-                child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1040), child: body),
+                child:
+                    ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1040), child: body),
               ),
             ),
           ]),
@@ -218,7 +218,7 @@ class _SideMenu extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelected;
 
-  static const _bg = Color(0xFF0F3B38);
+  static const _bg = Color(0xFF0D4A43); // AppColors.pine
 
   @override
   Widget build(BuildContext context) {
@@ -232,13 +232,11 @@ class _SideMenu extends StatelessWidget {
           const Row(children: [
             AppLogo(size: 40),
             SizedBox(width: 12),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('SideEffect',
-                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
-              Text('TRACKER',
+            Expanded(
+              child: Text('SideEffect Tracker',
                   style: TextStyle(
-                      color: Color(0xFF80CBC4), fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w700)),
-            ]),
+                      color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600, height: 1.2)),
+            ),
           ]),
           const SizedBox(height: 32),
           for (var i = 0; i < destinations.length; i++)
@@ -254,20 +252,20 @@ class _SideMenu extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     child: Row(children: [
                       Icon(i == selected ? destinations[i].selectedIcon : destinations[i].icon,
-                          color: i == selected ? const Color(0xFFA7F3D0) : Colors.white70, size: 22),
+                          color: i == selected ? const Color(0xFF8FE0D4) : Colors.white70,
+                          size: 22),
                       const SizedBox(width: 14),
                       Text(destinations[i].label,
                           style: TextStyle(
                               color: Colors.white,
-                              fontWeight: i == selected ? FontWeight.w700 : FontWeight.w500)),
+                              fontWeight: i == selected ? FontWeight.w600 : FontWeight.w400)),
                     ]),
                   ),
                 ),
               ),
             ),
           const Spacer(),
-          const Text('Not medical advice.',
-              style: TextStyle(color: Colors.white54, fontSize: 12)),
+          const Text('Not medical advice.', style: TextStyle(color: Colors.white54, fontSize: 12)),
         ],
       ),
     );

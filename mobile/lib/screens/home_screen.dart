@@ -7,6 +7,7 @@ import '../models/medicine.dart';
 import '../models/report.dart';
 import '../services/auth_service.dart';
 import '../services/local_storage.dart';
+import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 
 /// WEEK 6 — Home screen. Shows the three main tasks as big cards, in the
@@ -90,7 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
         number: 1,
         icon: Icons.medication_outlined,
         title: 'My Medicines',
-        text: 'Add the medicines you take.',
+        text: 'Add what you take, with dose and time.',
         status: _medicines.isEmpty
             ? 'No medicines added yet'
             : '${_medicines.length} medicine${_medicines.length == 1 ? '' : 's'} added',
@@ -101,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
         number: 2,
         icon: Icons.edit_note,
         title: 'Symptom Diary',
-        text: "Record today's symptoms.",
+        text: 'Tap how you feel and how strong it is.',
         status: recordedToday ? 'Recorded today' : 'Nothing recorded today',
         done: recordedToday,
         onTap: () => widget.onOpenTab(2),
@@ -110,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
         number: 3,
         icon: Icons.assignment_outlined,
         title: 'Side Effect Report',
-        text: 'Review possible side effects and warnings.',
+        text: 'See which symptoms may be side effects.',
         status: _entries.isEmpty
             ? 'Record a symptom first'
             : '${_entries.length} entr${_entries.length == 1 ? 'y' : 'ies'} to review',
@@ -125,48 +126,66 @@ class _HomeScreenState extends State<HomeScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 16, 16, 24),
+          padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 20, 20, 28),
           children: [
             Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
+                constraints: const BoxConstraints(maxWidth: 640),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _header(context),
-                    if (widget.user.isDemo) ...[const SizedBox(height: 12), _demoBanner(context)],
+                    if (widget.user.isDemo) ...[const SizedBox(height: 16), _demoBanner(context)],
                     for (final (entry, flag) in _warnings.take(1)) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                       _warningCard(context, entry, flag),
                     ],
-                    const SizedBox(height: 20),
-                    const Text('Get started in 3 steps',
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('Follow the steps in order. The highlighted card is your next step.',
-                        style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(height: 12),
-                    for (final s in steps) ...[
-                      _StepCard(step: s, isNext: s.number == next),
-                      const SizedBox(height: 12),
-                    ],
-                    const SizedBox(height: 4),
-                    Card(
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-                        leading: const Icon(Icons.rate_review_outlined),
-                        title: const Text('User Testing',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: const Text('Tried the app? Answer 5 short questions.'),
-                        trailing: const Icon(Icons.chevron_right),
+                    const SizedBox(height: 28),
+                    Text('Get started in 3 steps', style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 16),
+                    for (var i = 0; i < steps.length; i++)
+                      _StepRow(
+                        step: steps[i],
+                        isNext: steps[i].number == next,
+                        isLast: i == steps.length - 1,
+                      ),
+                    const SizedBox(height: 24),
+                    Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.card),
                         onTap: widget.onOpenFeedback,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(children: [
+                            const IconTile(Icons.rate_review_outlined, size: 44),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('User Testing',
+                                      style: Theme.of(context).textTheme.titleSmall),
+                                  Text('Tried the app? Answer 5 short questions.',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: AppColors.muted)),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right, color: AppColors.muted),
+                          ]),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     Text(
-                      'This app does not give medical advice. In an emergency call 112.',
+                      'Not medical advice. In an emergency call 112.',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style:
+                          Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted),
                     ),
                   ],
                 ),
@@ -185,10 +204,11 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(formatDate(DateTime.now()),
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w600)),
+                    style:
+                        Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted)),
+                const SizedBox(height: 2),
                 Text('Hello, ${widget.user.firstName}',
-                    style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                    style: Theme.of(context).textTheme.headlineMedium),
               ],
             ),
           ),
@@ -225,51 +245,58 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
             child: CircleAvatar(
               radius: 24,
-              backgroundColor: const Color(0xFF0F4C45),
+              backgroundColor: AppColors.surface,
               child: Text(widget.user.initials,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                  style: const TextStyle(color: AppColors.pine, fontWeight: FontWeight.w700)),
             ),
           ),
         ],
       );
 
   Widget _demoBanner(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFE0F4F2),
-          borderRadius: BorderRadius.circular(12),
+          color: AppColors.tealSoft,
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(children: [
-          const Icon(Icons.science_outlined, color: Color(0xFF0F4C45)),
+          const Icon(Icons.science_outlined, color: AppColors.pine, size: 20),
           const SizedBox(width: 10),
-          const Expanded(child: Text('Demo Mode: you are trying the app with sample data.')),
+          Expanded(
+            child: Text('Demo Mode: you are trying the app with sample data.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.pine)),
+          ),
           TextButton(onPressed: widget.onSignOut, child: const Text('Exit')),
         ]),
       );
 
   Widget _warningCard(BuildContext context, DiaryEntry entry, String flag) => Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: const Color(0xFFFDECEC),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFF2B8B5)),
+          color: AppColors.seriousSoft,
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(children: [
-              Icon(Icons.gpp_maybe_outlined, color: Color(0xFFB3261E)),
-              SizedBox(width: 8),
-              Text('Important safety warning',
-                  style: TextStyle(
-                      color: Color(0xFFB3261E), fontWeight: FontWeight.w800, fontSize: 16)),
+            Row(children: [
+              const IconTile(Icons.gpp_maybe_outlined,
+                  size: 40, color: Colors.white, background: AppColors.serious),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('Important safety warning',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(color: AppColors.serious, fontWeight: FontWeight.w700)),
+              ),
             ]),
-            const SizedBox(height: 6),
-            Text('You recorded "$flag" (${friendlyDate(entry.start)}). This can be a warning '
-                'sign: seek medical attention. If it is severe or sudden, call 112.'),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
+            Text('You recorded "$flag" on ${friendlyDate(entry.start)}. '
+                'Seek medical attention. If it is severe or sudden, call 112.'),
+            const SizedBox(height: 16),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB3261E)),
+              style: FilledButton.styleFrom(backgroundColor: AppColors.serious),
               onPressed: () => widget.onAnalyze(entry),
               child: const Text('View report'),
             ),
@@ -298,80 +325,167 @@ class _Step {
   });
 }
 
-/// One big step card: number, icon, title, what to do, and its status.
-class _StepCard extends StatelessWidget {
-  const _StepCard({required this.step, required this.isNext});
+/// One step on the vertical rail. The rail (circles joined by a line) shows
+/// the order; the next step is the large dark card, the others stay small.
+class _StepRow extends StatelessWidget {
+  const _StepRow({required this.step, required this.isNext, required this.isLast});
 
   final _Step step;
   final bool isNext;
-
-  static const _dark = Color(0xFF0F4C45);
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: isNext ? _dark : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: isNext ? _dark : const Color(0xFFDCE8E6)),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 36,
+            child: Column(children: [
+              const SizedBox(height: 18),
+              _marker(),
+              if (!isLast)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    color: step.done ? AppColors.teal : AppColors.line,
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
+              child: isNext ? _NextCard(step: step) : _SmallCard(step: step),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _marker() {
+    if (step.done && !isNext) {
+      return Container(
+        width: 30,
+        height: 30,
+        decoration: const BoxDecoration(color: AppColors.teal, shape: BoxShape.circle),
+        child: const Icon(Icons.check, size: 18, color: Colors.white),
+      );
+    }
+    return Container(
+      width: 30,
+      height: 30,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isNext ? AppColors.pine : AppColors.surface,
+        shape: BoxShape.circle,
+        border: isNext ? null : Border.all(color: AppColors.line, width: 2),
+      ),
+      child: Text('${step.number}',
+          style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              color: isNext ? Colors.white : AppColors.muted)),
+    );
+  }
+}
+
+/// The next step: dark, large, with a clear button.
+class _NextCard extends StatelessWidget {
+  const _NextCard({required this.step});
+
+  final _Step step;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      key: const ValueKey('next-step'),
+      color: AppColors.pine,
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: step.onTap,
         child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: isNext ? const Color(0xFF2EC4B6) : scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
+              Row(children: [
+                Expanded(
+                  child: Text('Next step',
+                      style:
+                          Theme.of(context).textTheme.labelMedium?.copyWith(color: AppColors.mint)),
                 ),
-                child: Icon(step.icon, size: 30, color: isNext ? Colors.white : scheme.primary),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(isNext ? 'STEP ${step.number} · NEXT STEP' : 'STEP ${step.number}',
-                        style: TextStyle(
-                            fontSize: 12,
-                            letterSpacing: 0.8,
-                            fontWeight: FontWeight.w700,
-                            color: isNext ? const Color(0xFF9FE7DF) : scheme.primary)),
-                    Text(step.title,
-                        style: TextStyle(
-                            fontSize: 21,
-                            fontWeight: FontWeight.w800,
-                            color: isNext ? Colors.white : null)),
-                    Text(step.text,
-                        style: TextStyle(color: isNext ? Colors.white70 : null, fontSize: 15)),
-                    const SizedBox(height: 6),
-                    Row(children: [
-                      Icon(step.done ? Icons.check_circle : Icons.radio_button_unchecked,
-                          size: 16,
-                          color: isNext
-                              ? const Color(0xFF9FE7DF)
-                              : (step.done ? const Color(0xFF1B7A3D) : scheme.outline)),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(step.status,
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: isNext ? const Color(0xFF9FE7DF) : null)),
-                      ),
-                    ]),
-                  ],
+                Icon(step.icon, color: AppColors.mint, size: 28),
+              ]),
+              const SizedBox(height: 6),
+              Text(step.title,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(color: Colors.white)),
+              const SizedBox(height: 4),
+              Text(step.text,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(color: Colors.white.withValues(alpha: 0.78))),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white, foregroundColor: AppColors.pine),
+                  onPressed: step.onTap,
+                  child: Text('Open ${step.title}'),
                 ),
               ),
-              Icon(Icons.chevron_right, color: isNext ? Colors.white : scheme.outline, size: 28),
+              const SizedBox(height: 10),
+              Text(step.status,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.mint)),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A step that is done or comes later: one compact white row.
+class _SmallCard extends StatelessWidget {
+  const _SmallCard({required this.step});
+
+  final _Step step;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: step.onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(children: [
+            IconTile(step.icon, size: 44),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(step.title, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 2),
+                  Text(step.status,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: step.done ? AppColors.common : AppColors.muted,
+                          fontWeight: step.done ? FontWeight.w500 : FontWeight.w400)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.muted),
+          ]),
         ),
       ),
     );

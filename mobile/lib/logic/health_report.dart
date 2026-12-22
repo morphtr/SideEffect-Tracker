@@ -94,7 +94,8 @@ String buildReportText({
 }) {
   final b = StringBuffer('SideEffect Tracker - Health report ($userName)\n\nMy medicines:\n');
   for (final m in medicines) {
-    b.writeln('- ${m.name}${m.dose == null ? '' : ', ${m.dose}'}${m.time == null ? '' : ', ${m.time}'}');
+    b.writeln(
+        '- ${m.name}${m.dose == null ? '' : ', ${m.dose}'}${m.time == null ? '' : ', ${m.time}'}');
   }
   b.writeln('\nSymptom diary:');
   for (final e in entries) {

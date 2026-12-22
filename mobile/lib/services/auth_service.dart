@@ -99,8 +99,7 @@ class AuthService {
     final prefs = await SharedPreferences.getInstance();
     final record = (await _users(prefs))[email];
     // Same message for "no such user" and "wrong password" on purpose.
-    if (record == null ||
-        hashPassword(record['salt'] as String, password) != record['hash']) {
+    if (record == null || hashPassword(record['salt'] as String, password) != record['hash']) {
       throw const AuthException('Wrong e-mail or password.');
     }
     await prefs.setString(_sessionKey, email);

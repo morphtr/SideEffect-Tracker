@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/medicine.dart';
 import '../services/api_client.dart';
 import '../services/local_storage.dart';
+import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 import '../widgets/report_widgets.dart';
 import 'medicine_detail_screen.dart';
@@ -158,14 +159,13 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
               children: [
                 if (_medicines.isEmpty)
                   EmptyStateCard(
                     icon: Icons.medication_outlined,
                     title: 'No medicines yet',
-                    text: 'Step 1: add the medicines you take. The app uses them '
-                        'to check your symptoms.',
+                    text: 'Add the medicines you take. The app checks your symptoms against them.',
                     action: FilledButton.icon(
                       onPressed: _addOrEdit,
                       icon: const Icon(Icons.add),
@@ -173,9 +173,10 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                     ),
                   )
                 else ...[
-                  Text('Tap a medicine to see its common and rare side effects.',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  const SizedBox(height: 8),
+                  Text('Tap a medicine to see its side effects.',
+                      style:
+                          Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted)),
+                  const SizedBox(height: 14),
                   for (final m in _medicines) _medicineCard(m),
                 ],
               ],
@@ -184,64 +185,92 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
   }
 
   Widget _medicineCard(Medicine m) {
-    final scheme = Theme.of(context).colorScheme;
-    final details = [
+    final text = Theme.of(context).textTheme;
+    final pills = [
       if (m.dose != null && m.dose!.isNotEmpty) (Icons.medication_liquid_outlined, m.dose!),
       if (m.time != null) (Icons.schedule, 'Take at ${m.time}'),
-      if (m.startDate != null) (Icons.event, 'Started ${formatDate(m.startDate!)}'),
     ];
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => m.isChecked ? _openDetails(m) : _checkAgain(m),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => m.isChecked ? _openDetails(m) : _checkAgain(m),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: scheme.primaryContainer,
-                child: Icon(m.isChecked ? Icons.medication : Icons.cloud_off_outlined,
-                    color: scheme.primary),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 8, 16),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(m.name,
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    for (final (icon, text) in details)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Row(children: [
-                          Icon(icon, size: 16, color: scheme.onSurfaceVariant),
-                          const SizedBox(width: 6),
-                          Expanded(child: Text(text)),
-                        ]),
+                    IconTile(m.isChecked ? Icons.medication : Icons.cloud_off_outlined, size: 48),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(m.name, style: text.titleLarge),
+                          if (pills.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Wrap(spacing: 8, runSpacing: 8, children: [
+                              for (final (icon, label) in pills)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.canvas,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    Icon(icon, size: 16, color: AppColors.pine),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(label,
+                                          style: text.bodySmall
+                                              ?.copyWith(fontWeight: FontWeight.w500)),
+                                    ),
+                                  ]),
+                                ),
+                            ]),
+                          ],
+                          if (m.startDate != null) ...[
+                            const SizedBox(height: 8),
+                            Text('Started ${formatDate(m.startDate!)}',
+                                style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                          ],
+                        ],
                       ),
-                    const SizedBox(height: 4),
-                    Text(
-                      m.isChecked
-                          ? 'View side effects'
-                          : 'Not checked yet (server offline). Tap to check.',
-                      style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600),
+                    ),
+                    IconButton(
+                      tooltip: 'Edit',
+                      icon: const Icon(Icons.edit_outlined, color: AppColors.muted),
+                      onPressed: () => _addOrEdit(m),
+                    ),
+                    IconButton(
+                      tooltip: 'Delete',
+                      icon: const Icon(Icons.delete_outline, color: AppColors.muted),
+                      onPressed: () => _deleteMedicine(m),
                     ),
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Edit',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => _addOrEdit(m),
-              ),
-              IconButton(
-                tooltip: 'Delete',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _deleteMedicine(m),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 16, 14),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      m.isChecked
+                          ? 'View side effects'
+                          : 'Not checked yet (server offline). Tap to check.',
+                      style: text.titleSmall
+                          ?.copyWith(color: m.isChecked ? AppColors.teal : AppColors.rare),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right, color: m.isChecked ? AppColors.teal : AppColors.rare),
+                ]),
               ),
             ],
           ),
@@ -427,13 +456,14 @@ class _MedicineDialogState extends State<MedicineDialog> {
                 ),
                 onFieldSubmitted: (_) => _submit(),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: _pickTime,
                 icon: const Icon(Icons.schedule, size: 18),
-                label: Text(_time == null ? 'Time (optional)' : 'Take at ${_time!.format(context)}'),
+                label:
+                    Text(_time == null ? 'Time (optional)' : 'Take at ${_time!.format(context)}'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               OutlinedButton.icon(
                 onPressed: _pickStartDate,
                 icon: const Icon(Icons.event, size: 18),
