@@ -1,6 +1,7 @@
 import '../data/symptom_presets.dart';
 import '../models/diary_entry.dart';
 import '../models/medicine.dart';
+import '../models/user_profile.dart';
 import '../utils/date_format.dart';
 import 'alert_rules.dart';
 import 'note_analyzer.dart';
@@ -31,12 +32,21 @@ String _resultsOf(DiaryEntry e) {
       .join('; ');
 }
 
+/// Profile lines for the doctor: only what the user filled in.
+List<(String, String)> _profileRows(UserProfile p) => [
+      if (p.age != null) ('Age', '${p.age}'),
+      if (p.gender != null) ('Gender', p.gender!),
+      ('Allergies', p.allergies.isEmpty ? 'None entered' : p.allergies.join(', ')),
+      ('Chronic conditions', p.conditions.isEmpty ? 'None entered' : p.conditions.join(', ')),
+    ];
+
 String _when(DiaryEntry e) =>
     e.startedAt == null ? formatDate(e.date) : '${formatDate(e.start)} ${formatTime(e.start)}';
 
 /// A complete HTML page; it opens the print dialog by itself.
 String buildReportHtml({
   required String userName,
+  UserProfile profile = const UserProfile(),
   required List<Medicine> medicines,
   required List<DiaryEntry> entries,
 }) {
@@ -72,6 +82,8 @@ String buildReportHtml({
 <body>
   <h1>SideEffect Tracker — Health report</h1>
   <p class="sub">${_esc(userName)} · created ${_esc(formatDate(DateTime.now()))} ${_esc(formatTime(DateTime.now()))}</p>
+  <h2>Profile</h2>
+  <table>${_profileRows(profile).map((r) => '<tr><th style="width:30%">${_esc(r.$1)}</th><td>${_esc(r.$2)}</td></tr>').join()}</table>
   <h2>My medicines</h2>
   <table><tr><th>Medicine</th><th>Dose</th><th>Time</th><th>Started</th></tr>
   ${medicines.isEmpty ? '<tr><td colspan="4">No medicines.</td></tr>' : meds}</table>
@@ -89,10 +101,15 @@ String buildReportHtml({
 /// Plain-text version (copied to the clipboard where printing is not possible).
 String buildReportText({
   required String userName,
+  UserProfile profile = const UserProfile(),
   required List<Medicine> medicines,
   required List<DiaryEntry> entries,
 }) {
-  final b = StringBuffer('SideEffect Tracker - Health report ($userName)\n\nMy medicines:\n');
+  final b = StringBuffer('SideEffect Tracker - Health report ($userName)\n\nProfile:\n');
+  for (final r in _profileRows(profile)) {
+    b.writeln('- ${r.$1}: ${r.$2}');
+  }
+  b.writeln('\nMy medicines:');
   for (final m in medicines) {
     b.writeln(
         '- ${m.name}${m.dose == null ? '' : ', ${m.dose}'}${m.time == null ? '' : ', ${m.time}'}');

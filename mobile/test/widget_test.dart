@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sideeffect_tracker/main.dart';
+import 'package:sideeffect_tracker/logic/health_report.dart';
 import 'package:sideeffect_tracker/models/medicine.dart';
+import 'package:sideeffect_tracker/models/user_profile.dart';
 import 'package:sideeffect_tracker/screens/medicine_detail_screen.dart';
 import 'package:sideeffect_tracker/screens/report_screen.dart';
 import 'package:sideeffect_tracker/services/auth_service.dart';
@@ -356,6 +358,52 @@ void main() {
 
     await logSymptom(tester, chips: ['Headache']);
     expect(find.text('Add your medicines first'), findsOneWidget);
+  });
+
+  // ---------------- My Profile ----------------
+
+  testWidgets('My Profile: allergy matches a saved medicine, conditions are saved', (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+
+    await openTab(tester, 'More');
+    await tester.tap(find.text('My Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('No allergies added.'), findsOneWidget);
+
+    await tester.tap(find.text('Add allergy'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'aspirin');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Diabetes'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Check my medicines'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Check my medicines'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Aspirin matches your allergy "aspirin"'), findsOneWidget);
+
+    final saved = await const LocalStorage().loadProfile();
+    expect(saved.allergies, ['aspirin']);
+    expect(saved.conditions, {'Diabetes'});
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await openTab(tester, 'Medicines');
+    expect(find.text('Matches your allergy "aspirin"'), findsOneWidget);
+  });
+
+  test('Doctor report lists the profile', () {
+    final text = buildReportText(
+      userName: 'Test',
+      profile: const UserProfile(age: 45, allergies: ['Penicillin'], conditions: {'Diabetes'}),
+      medicines: const [],
+      entries: const [],
+    );
+    expect(text, contains('- Age: 45'));
+    expect(text, contains('- Allergies: Penicillin'));
+    expect(text, contains('- Chronic conditions: Diabetes'));
   });
 
   // ---------------- User Testing (Week 7) ----------------

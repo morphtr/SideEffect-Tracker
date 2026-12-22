@@ -9,6 +9,7 @@ import 'diary_screen.dart';
 import 'feedback_screen.dart';
 import 'medicine_list_screen.dart';
 import 'more_screen.dart';
+import 'profile_screen.dart';
 import 'report_screen.dart';
 
 /// Holds the screens of the project brief: My Medicines, Daily Diary,
@@ -61,7 +62,7 @@ class _HomeShellState extends State<HomeShell> {
   /// Web demo only: ".../app/?tab=diary" opens the Diary tab directly.
   /// On the phone there is no "?tab=", so the app starts on My Medicines (0).
   static int _startTab() {
-    const tabs = {'medicines': 0, 'diary': 1, 'report': 2, 'reports': 2, 'more': 3};
+    const tabs = {'medicines': 0, 'diary': 1, 'report': 2, 'reports': 2, 'more': 3, 'profile': 3};
     return tabs[Uri.base.queryParameters['tab']] ?? 0;
   }
 
@@ -78,7 +79,13 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showDisclaimer());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _showDisclaimer();
+      // Web demo: ".../app/?tab=profile" opens My Profile.
+      if (mounted && Uri.base.queryParameters['tab'] == 'profile') {
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+      }
+    });
   }
 
   /// The first time a user signs in, they must

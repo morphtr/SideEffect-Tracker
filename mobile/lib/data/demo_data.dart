@@ -1,5 +1,6 @@
 import '../models/diary_entry.dart';
 import '../models/medicine.dart';
+import '../models/user_profile.dart';
 import '../services/local_storage.dart';
 
 /// Demo Mode: sample medicines and diary entries, so every feature can be
@@ -17,6 +18,11 @@ Future<void> seedDemoData() async {
     return DateTime(d.year, d.month, d.day, hour);
   }
 
+  await storage.saveProfile(const UserProfile(
+    age: 45,
+    allergies: ['Penicillin'],
+    conditions: {'High blood pressure'},
+  ));
   await storage.saveMedicines([
     Medicine(
       id: 'demo-aspirin',

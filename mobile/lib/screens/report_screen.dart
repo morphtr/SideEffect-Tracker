@@ -8,6 +8,7 @@ import '../logic/note_analyzer.dart';
 import '../models/diary_entry.dart';
 import '../models/drug_info.dart';
 import '../models/medicine.dart';
+import '../models/user_profile.dart';
 import '../models/report.dart';
 import '../services/api_client.dart';
 import '../services/export/export.dart';
@@ -62,6 +63,7 @@ class _ReportScreenState extends State<ReportScreen> {
   bool _loading = true;
   List<DiaryEntry> _entries = [];
   List<Medicine> _medicineList = [];
+  UserProfile _profile = const UserProfile();
   List<String> _medicines = [];
   DiaryEntry? _entry;
 
@@ -83,6 +85,7 @@ class _ReportScreenState extends State<ReportScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     final saved = await _storage.loadMedicines();
+    _profile = await _storage.loadProfile();
     final entries = await _storage.loadDiaryEntries()
       ..sort((a, b) {
         final byStart = b.start.compareTo(a.start);
@@ -177,9 +180,16 @@ class _ReportScreenState extends State<ReportScreen> {
 
   Future<void> _print() async {
     final opened = await printHtml(
-      buildReportHtml(userName: widget.userName, medicines: _medicineList, entries: _entries),
-      plainText:
-          buildReportText(userName: widget.userName, medicines: _medicineList, entries: _entries),
+      buildReportHtml(
+          userName: widget.userName,
+          profile: _profile,
+          medicines: _medicineList,
+          entries: _entries),
+      plainText: buildReportText(
+          userName: widget.userName,
+          profile: _profile,
+          medicines: _medicineList,
+          entries: _entries),
     );
     if (!opened && mounted) {
       ScaffoldMessenger.of(context)

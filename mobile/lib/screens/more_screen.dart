@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
+import 'profile_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/report_widgets.dart';
 
@@ -16,6 +17,9 @@ class MoreScreen extends StatelessWidget {
   final AppUser user;
   final VoidCallback onOpenFeedback;
   final VoidCallback onSignOut;
+
+  void _openProfile(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
 
   void _showAbout(BuildContext context) => showDialog<void>(
         context: context,
@@ -42,28 +46,42 @@ class MoreScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
         children: [
-          AppPanel(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: AppColors.tealSoft,
-                child: Text(user.initials,
-                    style: const TextStyle(color: AppColors.teal, fontWeight: FontWeight.w700)),
+          Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => _openProfile(context),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: AppColors.tealSoft,
+                    child: Text(user.initials,
+                        style: const TextStyle(color: AppColors.teal, fontWeight: FontWeight.w700)),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(user.name, style: text.titleMedium),
+                        Text(user.isDemo ? 'Demo Mode (sample data)' : user.email,
+                            style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: AppColors.muted),
+                ]),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(user.name, style: text.titleMedium),
-                    Text(user.isDemo ? 'Demo Mode (sample data)' : user.email,
-                        style: text.bodySmall?.copyWith(color: AppColors.muted)),
-                  ],
-                ),
-              ),
-            ]),
+            ),
           ),
+          const SizedBox(height: 20),
+          _group([
+            _item(context, Icons.person_outline, 'My Profile', 'Age, allergies, chronic conditions',
+                () => _openProfile(context)),
+          ]),
           const SizedBox(height: 20),
           _group([
             _item(context, Icons.rate_review_outlined, 'User Testing', 'Answer 5 short questions',

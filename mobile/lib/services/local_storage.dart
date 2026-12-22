@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/diary_entry.dart';
 import '../models/medicine.dart';
+import '../models/user_profile.dart';
 
 /// Saves data on the phone using shared_preferences (key-value storage).
 /// Lists are stored as JSON strings.
@@ -22,6 +23,7 @@ class LocalStorage {
   static String get _medicinesKey => '${userPrefix}medicines';
   static String get _diaryKey => '${userPrefix}diary_entries';
   static String get _disclaimerKey => '${userPrefix}disclaimer_ok';
+  static String get _profileKey => '${userPrefix}profile';
 
   Future<List<Medicine>> loadMedicines() async {
     final list = await _readList(_medicinesKey);
@@ -58,6 +60,23 @@ class LocalStorage {
   Future<void> acceptDisclaimer() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_disclaimerKey, true);
+  }
+
+  /// Profile screen: age, gender, allergies, chronic conditions.
+  Future<UserProfile> loadProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_profileKey);
+    if (raw == null || raw.isEmpty) return const UserProfile();
+    try {
+      return UserProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return const UserProfile(); // corrupted: start empty
+    }
+  }
+
+  Future<void> saveProfile(UserProfile profile) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_profileKey, jsonEncode(profile.toJson()));
   }
 
   // ---- helpers ----

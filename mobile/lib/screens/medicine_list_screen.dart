@@ -8,6 +8,7 @@ import '../models/diary_entry.dart';
 import '../models/report.dart';
 import '../services/auth_service.dart';
 import '../models/medicine.dart';
+import '../models/user_profile.dart';
 import '../services/api_client.dart';
 import '../services/local_storage.dart';
 import '../theme/app_theme.dart';
@@ -55,6 +56,7 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
   final _storage = const LocalStorage();
   List<Medicine> _medicines = [];
   List<DiaryEntry> _entries = [];
+  UserProfile _profile = const UserProfile();
   bool _loading = true;
 
   @override
@@ -71,12 +73,14 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
 
   Future<void> _load() async {
     final meds = await _storage.loadMedicines();
+    final profile = await _storage.loadProfile();
     final entries = await _storage.loadDiaryEntries()
       ..sort((a, b) => b.start.compareTo(a.start));
     if (!mounted) return;
     setState(() {
       _medicines = meds;
       _entries = entries;
+      _profile = profile;
       _loading = false;
     });
   }
@@ -345,6 +349,7 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
   Widget _medicineCard(Medicine m) {
     final text = Theme.of(context).textTheme;
     final dose = (m.dose != null && m.dose!.isNotEmpty) ? m.dose! : null;
+    final allergy = _profile.allergyFor(m.name);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -368,6 +373,9 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                     Text(m.name, style: text.titleMedium),
                     if (dose != null)
                       Text(dose, style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                    if (allergy != null)
+                      Text('Matches your allergy "$allergy"',
+                          style: text.bodySmall?.copyWith(color: AppColors.serious)),
                     if (!m.isChecked)
                       Text('Not checked yet (server offline). Tap to check.',
                           style: text.bodySmall?.copyWith(color: AppColors.rare)),
