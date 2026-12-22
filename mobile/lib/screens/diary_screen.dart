@@ -38,6 +38,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
   // Week 6: optional details of the note.
   String? _area;
   double _intensity = 3;
+  bool _showDetails = false;
   String? _medicine;
 
   @override
@@ -121,6 +122,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
       _area = null;
       _intensity = 3;
       _medicine = null;
+      _showDetails = false;
     });
     FocusScope.of(context).unfocus(); // close keyboard
     await _storage.saveDiaryEntries(_entries);
@@ -198,9 +200,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Log a symptom', style: Theme.of(context).textTheme.titleMedium),
-            Text('Describe how you feel in your own words; Analyze finds the symptoms.',
-                style: Theme.of(context).textTheme.bodySmall),
+            Text('How do you feel?', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
             TextField(
               controller: _noteCtrl,
@@ -213,18 +213,21 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 4),
-            LayoutBuilder(builder: (context, c) {
-              final details = _buildDetails(context);
-              final map = BodyMap(selected: _area, onChanged: (a) => setState(() => _area = a));
-              return c.maxWidth >= 560
-                  ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      map,
-                      const SizedBox(width: 20),
-                      Expanded(child: details),
-                    ])
-                  : Column(children: [map, const SizedBox(height: 12), details]);
-            }),
+            _buildIntensity(context),
+            // Body map and medicine are optional: hidden until asked for.
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _showDetails = !_showDetails),
+                icon: Icon(_showDetails ? Icons.expand_less : Icons.expand_more),
+                label: Text(_showDetails ? 'Fewer details' : 'More details (where, which medicine)'),
+              ),
+            ),
+            if (_showDetails) ...[
+              BodyMap(selected: _area, onChanged: (a) => setState(() => _area = a)),
+              const SizedBox(height: 12),
+              _buildMedicinePicker(),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [
@@ -252,18 +255,13 @@ class _DiaryScreenState extends State<DiaryScreen> {
     );
   }
 
-  /// Intensity slider + medicine drop-down (Week 6, optional).
-  Widget _buildDetails(BuildContext context) {
+  /// Intensity 1-10 (Week 6).
+  Widget _buildIntensity(BuildContext context) {
     final value = _intensity.round();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(children: [
-          Text('Intensity', style: Theme.of(context).textTheme.labelLarge),
-          const Spacer(),
-          IntensityBadge(value: value),
-        ]),
-        Slider(
+    return Row(children: [
+      Text('Intensity', style: Theme.of(context).textTheme.labelLarge),
+      Expanded(
+        child: Slider(
           value: _intensity,
           min: 1,
           max: 10,
@@ -272,23 +270,24 @@ class _DiaryScreenState extends State<DiaryScreen> {
           activeColor: intensityColor(value),
           onChanged: (v) => setState(() => _intensity = v),
         ),
-        Text('1 = very mild, 10 = very strong', style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String?>(
-          key: ValueKey('med${_medicines.length}$_medicine'),
-          initialValue: _medicine,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Medicine it may be about (optional)'),
-          items: [
-            const DropdownMenuItem<String?>(value: null, child: Text('None selected')),
-            for (final m in _medicines)
-              DropdownMenuItem<String?>(value: m.name, child: Text(m.name)),
-          ],
-          onChanged: (v) => setState(() => _medicine = v),
-        ),
-      ],
-    );
+      ),
+      IntensityBadge(value: value),
+    ]);
   }
+
+  /// Which medicine the note may be about (Week 6, optional).
+  Widget _buildMedicinePicker() => DropdownButtonFormField<String?>(
+        key: ValueKey('med${_medicines.length}$_medicine'),
+        initialValue: _medicine,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Medicine it may be about (optional)'),
+        items: [
+          const DropdownMenuItem<String?>(value: null, child: Text('None selected')),
+          for (final m in _medicines)
+            DropdownMenuItem<String?>(value: m.name, child: Text(m.name)),
+        ],
+        onChanged: (v) => setState(() => _medicine = v),
+      );
 
   Widget _buildEntryCard(DiaryEntry entry) {
     final scheme = Theme.of(context).colorScheme;

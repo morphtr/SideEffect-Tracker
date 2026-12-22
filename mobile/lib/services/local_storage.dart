@@ -22,8 +22,6 @@ class LocalStorage {
   static String get _medicinesKey => '${userPrefix}medicines';
   static String get _diaryKey => '${userPrefix}diary_entries';
   static String get _takenKey => '${userPrefix}taken';
-  static String get _moodKey => '${userPrefix}moods';
-  static String get _testsKey => '${userPrefix}usability_tests';
   static String get _disclaimerKey => '${userPrefix}disclaimer_ok';
 
   Future<List<Medicine>> loadMedicines() async {
@@ -42,7 +40,7 @@ class LocalStorage {
   Future<void> saveDiaryEntries(List<DiaryEntry> entries) =>
       _writeList(_diaryKey, entries.map((e) => e.toJson()).toList());
 
-  // ---- Week 6: medicines taken, daily mood, usability tests ----
+  // ---- Week 6: medicines taken, first-start notice ----
 
   /// Day key, e.g. "2026-12-22".
   static String dayKey(DateTime d) =>
@@ -59,23 +57,6 @@ class LocalStorage {
     map[dayKey(day)] = ids.toList();
     await _writeMap(_takenKey, map);
   }
-
-  /// Mood of [day]: 0 = great ... 4 = unwell (null = not chosen).
-  Future<int?> loadMood(DateTime day) async => (await _readMap(_moodKey))[dayKey(day)] as int?;
-
-  Future<Map<String, int>> loadMoods() async =>
-      (await _readMap(_moodKey)).map((k, v) => MapEntry(k, v as int));
-
-  Future<void> saveMood(DateTime day, int mood) async {
-    final map = await _readMap(_moodKey);
-    map[dayKey(day)] = mood;
-    await _writeMap(_moodKey, map);
-  }
-
-  Future<List<Map<String, dynamic>>> loadUsabilityTests() => _readList(_testsKey);
-
-  Future<void> saveUsabilityTests(List<Map<String, dynamic>> tests) =>
-      _writeList(_testsKey, tests);
 
   Future<bool> disclaimerAccepted() async {
     final prefs = await SharedPreferences.getInstance();

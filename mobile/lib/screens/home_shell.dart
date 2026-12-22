@@ -9,9 +9,8 @@ import 'diary_screen.dart';
 import 'home_screen.dart';
 import 'medicine_list_screen.dart';
 import 'report_screen.dart';
-import 'testing_screen.dart';
 
-/// Holds the 5 main screens.
+/// Holds the 4 main screens.
 /// Phone: bottom navigation bar. Wide screen (tablet / browser): a dark
 /// side menu on the left. IndexedStack keeps each screen alive, so
 /// switching tabs does not lose what the user was typing.
@@ -49,7 +48,6 @@ class _HomeShellState extends State<HomeShell> {
     _Destination(Icons.medication_outlined, Icons.medication, 'Medicines'),
     _Destination(Icons.edit_note_outlined, Icons.edit_note, 'Diary'),
     _Destination(Icons.assessment_outlined, Icons.assessment, 'Report'),
-    _Destination(Icons.fact_check_outlined, Icons.fact_check, 'Testing'),
   ];
 
   int _currentIndex = _startTab();
@@ -61,12 +59,13 @@ class _HomeShellState extends State<HomeShell> {
   /// Web demo only: ".../app/?tab=diary" opens the Diary tab directly.
   /// On the phone there is no "?tab=", so the app starts on Home (0).
   static int _startTab() {
-    const tabs = ['home', 'medicines', 'diary', 'report', 'testing'];
+    const tabs = ['home', 'medicines', 'diary', 'report'];
     final index = tabs.indexOf(Uri.base.queryParameters['tab'] ?? '');
     return index == -1 ? 0 : index;
   }
 
-  final _testing = const TestingScreen();
+  /// Week 4 demo in the menu: ".../app/?tab=report&example=1".
+  static final _exampleOnly = Uri.base.queryParameters['example'] == '1';
 
   /// Home and Report are built again every time their tab is opened,
   /// so they always show the current medicines and notes.
@@ -82,7 +81,7 @@ class _HomeShellState extends State<HomeShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _showDisclaimer());
   }
 
-  /// Week 7 task, done early: the first time a user signs in, they must
+  /// The first time a user signs in, they must
   /// confirm that this is not medical advice.
   Future<void> _showDisclaimer() async {
     const storage = LocalStorage();
@@ -159,10 +158,10 @@ class _HomeShellState extends State<HomeShell> {
           initialEntryId: _reportEntryId,
           onAddMedicine: () => _open(1),
           onWriteNote: () => _open(2),
+          exampleOnly: _exampleOnly,
         )
       else
         const SizedBox.shrink(),
-      _testing,
     ];
     final body = IndexedStack(index: _currentIndex, children: screens);
 
@@ -258,11 +257,8 @@ class _SideMenu extends StatelessWidget {
               ),
             ),
           const Spacer(),
-          const Text('Student 3 · Mobile app\nData: SIDER 4.1 · openFDA · Gemini',
-              style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.5)),
-          const SizedBox(height: 10),
-          const Text('Educational prototype —\nnot medical advice.',
-              style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.4)),
+          const Text('Not medical advice.',
+              style: TextStyle(color: Colors.white54, fontSize: 12)),
         ],
       ),
     );

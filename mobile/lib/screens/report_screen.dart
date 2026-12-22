@@ -17,17 +17,18 @@ import '../widgets/report_widgets.dart';
 
 /// Side-effect report screen.
 ///
-/// WEEK 6 — "My note": the user's own diary note is analysed by the whole
+/// WEEK 6 — "Analysis": the user's own diary note is analysed by the whole
 /// team's pipeline (see logic/note_analyzer.dart): Gemini finds the
 /// symptoms (Student 2), the backend checks them against the user's
 /// medicines in SIDER + openFDA (Student 1), and the alert rules of Week 4
 /// decide what to tell the user (Student 3).
 ///
-/// WEEK 6 — "History": all notes with intensity chart and summary;
+/// WEEK 6 — "History": all notes with an intensity chart;
 /// Print / Save PDF and Download CSV for a doctor's visit.
 ///
-/// WEEK 4 — "Example": a fixed example note, checked against the user's
-/// medicines (real SIDER data). The red-flag switch shows rule 1.
+/// WEEK 4 — Example (only in the demo menu, "?example=1"): a fixed example
+/// note, checked against the user's medicines (real SIDER data). The
+/// red-flag switch shows rule 1.
 class ReportScreen extends StatefulWidget {
   const ReportScreen({
     super.key,
@@ -36,6 +37,7 @@ class ReportScreen extends StatefulWidget {
     this.initialEntryId,
     this.onAddMedicine,
     this.onWriteNote,
+    this.exampleOnly = false,
   });
 
   final ApiClient api;
@@ -48,6 +50,9 @@ class ReportScreen extends StatefulWidget {
   final VoidCallback? onAddMedicine;
   final VoidCallback? onWriteNote;
 
+  /// Week 4 demo: show only the fixed example report.
+  final bool exampleOnly;
+
   @override
   State<ReportScreen> createState() => _ReportScreenState();
 }
@@ -58,7 +63,7 @@ class _ReportScreenState extends State<ReportScreen> {
   final _storage = const LocalStorage();
 
   bool _loading = true;
-  _Mode _mode = _Mode.note;
+  late _Mode _mode = widget.exampleOnly ? _Mode.example : _Mode.note;
   List<DiaryEntry> _entries = [];
   List<String> _medicines = [];
   List<Medicine> _medicineList = [];
@@ -91,8 +96,7 @@ class _ReportScreenState extends State<ReportScreen> {
     _medicineList = saved;
     _medicines = saved.map((m) => m.apiName).toList();
     _entries = entries;
-    if (entries.isEmpty && _mode == _Mode.note) {
-      _mode = _Mode.example;
+    if (entries.isEmpty) {
       _entry = null;
     } else {
       _entry = entries.firstWhere((e) => e.id == widget.initialEntryId,
@@ -190,7 +194,7 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Side-effect Report'),
+        title: Text(widget.exampleOnly ? 'Example Report (Week 4)' : 'Side-effect Report'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -211,21 +215,21 @@ class _ReportScreenState extends State<ReportScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          SegmentedButton<_Mode>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: _Mode.note, label: Text('My note')),
-              ButtonSegment(value: _Mode.history, label: Text('History')),
-              ButtonSegment(value: _Mode.example, label: Text('Example')),
-            ],
-            selected: {_mode},
-            onSelectionChanged: (s) {
-              setState(() => _mode = s.first);
-              if (_mode == _Mode.note) _analyse();
-              if (_mode == _Mode.example) _buildExample();
-            },
-          ),
-          const SizedBox(height: 12),
+          if (!widget.exampleOnly) ...[
+            SegmentedButton<_Mode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: _Mode.note, label: Text('Analysis')),
+                ButtonSegment(value: _Mode.history, label: Text('History')),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (s) {
+                setState(() => _mode = s.first);
+                if (_mode == _Mode.note) _analyse();
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
           if (_mode == _Mode.note)
             ..._noteView(context)
           else if (_mode == _Mode.history)
@@ -309,49 +313,18 @@ class _ReportScreenState extends State<ReportScreen> {
   List<Widget> _analysisView(BuildContext context, NoteAnalysis a) {
     final symptoms = [...a.report.symptoms]
       ..sort((x, y) => alertFor(x).level.index.compareTo(alertFor(y).level.index));
-    final gemini = a.source == AnalysisSource.gemini;
     return [
-      SourceBanner(gemini: gemini),
-      const SizedBox(height: 12),
       SummaryBanner(symptoms: symptoms),
-      const SizedBox(height: 12),
-      Text('Medicines: ${_medicines.join(', ')}',
-          style: Theme.of(context).textTheme.labelLarge),
+      const SizedBox(height: 6),
+      SourceLine(gemini: a.source == AnalysisSource.gemini),
       if (a.medicinesNotFound.isNotEmpty)
-        Text('Not in SIDER: ${a.medicinesNotFound.join(', ')}',
-            style: TextStyle(color: Theme.of(context).colorScheme.error)),
-      if (a.found.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        Text(gemini ? 'Symptoms found by Gemini' : 'Symptoms found (offline)',
-            style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final f in a.found)
-              Chip(
-                visualDensity: VisualDensity.compact,
-                label: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(f.text),
-                  if (f.term != null && f.term!.toLowerCase() != f.text.toLowerCase()) ...[
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 4),
-                      child: Icon(Icons.arrow_forward, size: 14),
-                    ),
-                    Text(f.term!, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ],
-                ]),
-              ),
-          ],
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('Not in SIDER: ${a.medicinesNotFound.join(', ')}',
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ),
-      ],
-      if (symptoms.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        AlertLevelChart(symptoms: symptoms),
-        const SizedBox(height: 8),
-        for (final s in symptoms) SymptomTile(symptom: s),
-      ],
+      const SizedBox(height: 8),
+      for (final s in symptoms) SymptomTile(symptom: s),
     ];
   }
 
@@ -377,22 +350,12 @@ class _ReportScreenState extends State<ReportScreen> {
     ..showSnackBar(SnackBar(content: Text(text)));
 
   List<Widget> _historyView(BuildContext context) {
-    final avg = averageIntensity(_entries);
-    final days = _entries.map((e) => LocalDateKey.of(e.date)).toSet().length;
     return [
       Wrap(spacing: 8, runSpacing: 8, children: [
         FilledButton.icon(
             onPressed: _print, icon: const Icon(Icons.print), label: const Text('Print / Save PDF')),
         OutlinedButton.icon(
             onPressed: _csv, icon: const Icon(Icons.download), label: const Text('Download CSV')),
-      ]),
-      const SizedBox(height: 12),
-      Row(children: [
-        StatBox(value: '${_entries.length}', label: 'Diary notes'),
-        const SizedBox(width: 8),
-        StatBox(value: avg == null ? '–' : avg.toStringAsFixed(1), label: 'Avg. intensity'),
-        const SizedBox(width: 8),
-        StatBox(value: '$days', label: 'Days tracked'),
       ]),
       const SizedBox(height: 12),
       IntensityChart(entries: _entries),
@@ -421,25 +384,6 @@ class _ReportScreenState extends State<ReportScreen> {
                 });
                 _analyse();
               },
-            ),
-          ),
-      const SizedBox(height: 16),
-      Text('Medication list', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 4),
-      if (_medicineList.isEmpty)
-        const Text('No medicines yet.')
-      else
-        for (final m in _medicineList)
-          Card(
-            margin: const EdgeInsets.symmetric(vertical: 4),
-            child: ListTile(
-              leading: const Icon(Icons.medication_outlined),
-              title: Text(m.name),
-              subtitle: Text([
-                if (m.time != null) m.time!,
-                if (m.dose != null) m.dose!,
-                if (m.sideEffectCount != null) '${m.sideEffectCount} known side effects (SIDER)',
-              ].join(' · ')),
             ),
           ),
       const SizedBox(height: 8),
@@ -493,8 +437,6 @@ class _ReportScreenState extends State<ReportScreen> {
           _buildExample();
         },
       ),
-      AlertLevelChart(symptoms: symptoms),
-      const SizedBox(height: 8),
       for (final s in symptoms) SymptomTile(symptom: s),
     ];
   }

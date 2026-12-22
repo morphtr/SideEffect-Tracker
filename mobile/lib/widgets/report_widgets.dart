@@ -185,118 +185,29 @@ void showAlertRulesDialog(BuildContext context) {
   );
 }
 
-
-/// Short name of each alert level (chart legend).
-String levelLabel(AlertLevel level) {
-  switch (level) {
-    case AlertLevel.seeDoctor:
-      return 'See a doctor';
-    case AlertLevel.rare:
-      return 'Rare';
-    case AlertLevel.knownUnknownFrequency:
-      return 'Known';
-    case AlertLevel.common:
-      return 'Common';
-    case AlertLevel.notKnown:
-      return 'Not a side effect';
-  }
-}
-
-/// Week 6: one coloured bar that shows how many symptoms are in each
-/// alert level, with a legend underneath.
-class AlertLevelChart extends StatelessWidget {
-  const AlertLevelChart({super.key, required this.symptoms});
-
-  final List<SymptomResult> symptoms;
-
-  @override
-  Widget build(BuildContext context) {
-    final counts = <AlertLevel, int>{};
-    for (final s in symptoms) {
-      final level = alertFor(s).level;
-      counts[level] = (counts[level] ?? 0) + 1;
-    }
-    final levels = AlertLevel.values.where(counts.containsKey).toList();
-    if (levels.isEmpty) return const SizedBox.shrink();
-
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${symptoms.length} symptom${symptoms.length == 1 ? '' : 's'} by alert level',
-                style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(
-                height: 14,
-                child: Row(
-                  children: [
-                    for (final l in levels)
-                      Expanded(flex: counts[l]!, child: Container(color: styleFor(l).color)),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              children: [
-                for (final l in levels)
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                            color: styleFor(l).color, shape: BoxShape.circle)),
-                    const SizedBox(width: 4),
-                    Text('${levelLabel(l)} (${counts[l]})',
-                        style: Theme.of(context).textTheme.bodySmall),
-                  ]),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Week 6: says who found the symptoms: Gemini, or the offline fallback.
-class SourceBanner extends StatelessWidget {
-  const SourceBanner({super.key, required this.gemini});
+/// Week 6: one small line that says who found the symptoms:
+/// Gemini, or the offline word list (when Gemini is not available).
+class SourceLine extends StatelessWidget {
+  const SourceLine({super.key, required this.gemini});
 
   final bool gemini;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: gemini ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(gemini ? Icons.auto_awesome : Icons.cloud_off,
-              color: gemini ? scheme.primary : scheme.onSurfaceVariant),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              gemini
-                  ? 'Analysed by Gemini AI (Student 2) + SIDER and openFDA data (Student 1)'
-                  : 'Gemini is not available (no API key or internet). Symptoms were '
-                      'found with a simple word list; SIDER data is still real.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Row(
+      children: [
+        Icon(gemini ? Icons.auto_awesome : Icons.cloud_off, size: 16, color: color),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            gemini
+                ? 'Analysed by Gemini AI, checked in SIDER and openFDA.'
+                : 'Gemini is not available: symptoms found with the offline word list.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -362,37 +273,6 @@ class EmptyStateCard extends StatelessWidget {
   }
 }
 
-
-/// A small number + label box (report summary).
-class StatBox extends StatelessWidget {
-  const StatBox({super.key, required this.value, required this.label});
-
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-        decoration: BoxDecoration(
-          color: scheme.primaryContainer.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value,
-                style: TextStyle(
-                    fontSize: 24, fontWeight: FontWeight.w700, color: scheme.primary)),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 /// Week 6: bar chart of the intensity of the last 7 notes (oldest left).
 class IntensityChart extends StatelessWidget {
