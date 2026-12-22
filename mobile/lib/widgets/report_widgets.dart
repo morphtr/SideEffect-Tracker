@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -242,7 +243,11 @@ class Call112Button extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
       ),
       onPressed: () async {
-        final ok = await launchUrl(Uri(scheme: 'tel', path: '112'));
+        // A computer cannot call: show a message instead of a "pick an app"
+        // window. On a phone (app or mobile browser) the dialer opens.
+        final phone = defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS;
+        final ok = phone && await launchUrl(Uri(scheme: 'tel', path: '112'));
         if (!ok && context.mounted) {
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()

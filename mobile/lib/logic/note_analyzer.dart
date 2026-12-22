@@ -1,3 +1,4 @@
+import '../data/symptom_presets.dart';
 import '../models/diary_entry.dart';
 import '../models/report.dart';
 import '../services/api_client.dart';
@@ -62,9 +63,19 @@ Future<NoteAnalysis> analyzeEntry(ApiClient api, DiaryEntry entry, List<String> 
   final key = _key(entry.id, medicines);
   if (!force && _cache.containsKey(key)) return _cache[key]!;
 
+  // The sentences written by the symptom buttons ("I feel dizzy.") are
+  // already in entry.symptoms: only the user's own words go to Gemini, so
+  // a symptom never shows up twice.
+  var ownText = entry.text;
+  for (final t in entry.symptoms) {
+    final phrase = presetPhrases[t];
+    if (phrase != null) ownText = ownText.replaceFirst(phrase, ' ');
+  }
+  ownText = ownText.replaceAll(RegExp(r'\s+'), ' ').trim();
+
   NoteAnalysis? fromText;
-  if (entry.text.trim().isNotEmpty) {
-    fromText = await analyzeNote(api, medicines, entry.text);
+  if (ownText.isNotEmpty) {
+    fromText = await analyzeNote(api, medicines, ownText);
   }
   final already = {
     for (final s in fromText?.report.symptoms ?? <SymptomResult>[])
