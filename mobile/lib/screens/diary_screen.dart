@@ -16,7 +16,11 @@ import '../widgets/report_widgets.dart';
 /// time, optional description. "Save and Analyze" opens the report, where
 /// the entry is checked by the backend (and Gemini for the description).
 class DiaryScreen extends StatefulWidget {
-  const DiaryScreen({super.key, this.onAnalyze, this.onAddMedicine, this.refreshToken = 0});
+  const DiaryScreen(
+      {super.key, this.onAnalyze, this.onAddMedicine, this.refreshToken = 0, this.linkMedicine});
+
+  /// Opened from a medicine ("Log a symptom"): link the entry to it.
+  final String? linkMedicine;
 
   /// Opens the report for an entry.
   final ValueChanged<DiaryEntry>? onAnalyze;
@@ -80,14 +84,18 @@ class _DiaryScreenState extends State<DiaryScreen> {
   @override
   void didUpdateWidget(DiaryScreen old) {
     super.didUpdateWidget(old);
-    if (old.refreshToken != widget.refreshToken) _loadMedicines();
+    if (old.refreshToken != widget.refreshToken) _loadMedicines(link: widget.linkMedicine);
   }
 
-  Future<void> _loadMedicines() async {
+  Future<void> _loadMedicines({String? link}) async {
     final meds = await _storage.loadMedicines();
     if (!mounted) return;
     setState(() {
       _medicines = meds;
+      if (link != null && meds.any((m) => m.name == link)) {
+        _medicine = link;
+        _showDetails = true;
+      }
       if (_medicine != null && !meds.any((m) => m.name == _medicine)) _medicine = null;
     });
   }

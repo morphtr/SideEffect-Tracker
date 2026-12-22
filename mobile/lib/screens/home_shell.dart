@@ -82,6 +82,7 @@ class _HomeShellState extends State<HomeShell> {
   int _reportVersion = 0;
   int _diaryVersion = 0;
   int _medicinesVersion = 0;
+  String? _diaryMedicine; // set by "Log a symptom"
   String? _reportEntryId;
 
   @override
@@ -128,7 +129,15 @@ class _HomeShellState extends State<HomeShell> {
     await storage.acceptDisclaimer();
   }
 
+  /// "Log a symptom" on a medicine screen: diary, linked to that medicine.
+  void _logFor(String medicine) => setState(() {
+        _diaryMedicine = medicine;
+        _diaryVersion++;
+        _currentIndex = _diaryTab;
+      });
+
   void _open(int index) => setState(() {
+        _diaryMedicine = null;
         if (index == _diaryTab && _currentIndex != _diaryTab) _diaryVersion++;
         if (index == _medicinesTab && _currentIndex != _medicinesTab) _medicinesVersion++;
         if (index == _report && _currentIndex != _report) {
@@ -159,6 +168,7 @@ class _HomeShellState extends State<HomeShell> {
         refreshToken: _medicinesVersion,
         user: widget.user,
         onWriteNote: () => _open(_diaryTab),
+        onLogSymptom: _logFor,
         onAnalyze: _analyze,
         onSignOut: widget.onSignOut,
       ),
@@ -167,6 +177,7 @@ class _HomeShellState extends State<HomeShell> {
         onAnalyze: _analyze,
         onAddMedicine: () => _open(_medicinesTab),
         refreshToken: _diaryVersion,
+        linkMedicine: _diaryMedicine,
       ),
       if (_reportOpened)
         ReportScreen(

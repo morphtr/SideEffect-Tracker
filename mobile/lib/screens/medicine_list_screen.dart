@@ -27,6 +27,7 @@ class MedicineListScreen extends StatefulWidget {
     this.refreshToken = 0,
     this.user,
     this.onWriteNote,
+    this.onLogSymptom,
     this.onAnalyze,
     this.onSignOut,
   });
@@ -38,6 +39,9 @@ class MedicineListScreen extends StatefulWidget {
 
   /// Opens the Daily Diary (next step after adding medicines).
   final VoidCallback? onWriteNote;
+
+  /// "Log a symptom" on a medicine screen: opens the diary for that medicine.
+  final ValueChanged<String>? onLogSymptom;
 
   /// Opens the report of a diary entry (from the safety warning).
   final ValueChanged<DiaryEntry>? onAnalyze;
@@ -233,7 +237,16 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
 
   void _openDetails(Medicine m) {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => MedicineDetailScreen(medicine: m, api: widget.api),
+      builder: (route) => MedicineDetailScreen(
+        medicine: m,
+        api: widget.api,
+        onLogSymptom: widget.onLogSymptom == null
+            ? null
+            : () {
+                Navigator.of(route).pop();
+                widget.onLogSymptom!(m.name);
+              },
+      ),
     ));
   }
 

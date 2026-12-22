@@ -275,6 +275,34 @@ void main() {
     expect(find.text('Common Side Effects (0)'), findsOneWidget);
   });
 
+  testWidgets('Medicine screen: what to watch for, and Log a symptom opens the diary',
+      (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+    await tester.tap(find.text('Aspirin').last);
+    await tester.pumpAndSettle();
+
+    final card = find.byKey(const ValueKey('watch-card'));
+    expect(find.descendant(of: card, matching: find.text('What to watch for')), findsOneWidget);
+    // Common first, then rare, then "listed" (frequency unknown).
+    final labels = [
+      for (final t
+          in tester.widgetList<Text>(find.descendant(of: card, matching: find.byType(Text))))
+        t.textSpan?.toPlainText() ?? t.data ?? '',
+    ].where((s) => s.contains('  ')).toList();
+    expect(labels, ['Nausea  common', 'Dizziness  rare', 'Headache  listed']);
+    expect(find.textContaining('Do not stop or change the dose'), findsOneWidget);
+    expect(find.textContaining('Get help right away (112)'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Log a symptom'));
+    await tester.tap(find.text('Log a symptom'));
+    await tester.pumpAndSettle();
+    expect(find.text('Daily Diary'), findsOneWidget);
+    // The entry is already linked to the medicine.
+    expect(find.text('Aspirin'), findsWidgets);
+    expect(find.text('Related medicine'), findsOneWidget);
+  });
+
   testWidgets('Medicine details say clearly when no data is found', (tester) async {
     tallScreen(tester);
     await tester.pumpWidget(MaterialApp(

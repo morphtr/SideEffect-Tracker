@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/symptom_presets.dart';
 import '../logic/alert_rules.dart';
+import '../logic/watch_list.dart';
 import '../models/drug_info.dart';
 import '../models/medicine.dart';
 import '../services/api_client.dart';
@@ -11,10 +13,14 @@ import '../widgets/report_widgets.dart';
 /// WEEK 5 — Real data from the backend: the known side effects of one
 /// medicine (SIDER 4.1), split into Common and Rare with the alert rules.
 class MedicineDetailScreen extends StatefulWidget {
-  const MedicineDetailScreen({super.key, required this.medicine, required this.api});
+  const MedicineDetailScreen(
+      {super.key, required this.medicine, required this.api, this.onLogSymptom});
 
   final Medicine medicine;
   final ApiClient api;
+
+  /// "Log a symptom": opens the Daily Diary linked to this medicine.
+  final VoidCallback? onLogSymptom;
 
   @override
   State<MedicineDetailScreen> createState() => _MedicineDetailScreenState();
@@ -87,6 +93,10 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
       children: [
         _MedicineHeader(medicine: widget.medicine),
         const SizedBox(height: 16),
+        _watchCard(context, info),
+        const SizedBox(height: 20),
+        Text('All known side effects', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
         Text(
             '${info.count} known side effects of ${info.matchedDrug}. '
             'Source: SIDER 4.1 drug database.',
@@ -130,6 +140,83 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
       ],
     );
   }
+}
+
+/// "What to watch for": what to notice, what to do, when to get help.
+extension on _MedicineDetailScreenState {
+  Widget _watchCard(BuildContext context, DrugInfo info) {
+    final text = Theme.of(context).textTheme;
+    final items = watchList(info);
+    return AppPanel(
+      key: const ValueKey('watch-card'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.visibility_outlined, size: 20, color: AppColors.teal),
+            const SizedBox(width: 10),
+            Text('What to watch for', style: text.titleMedium),
+          ]),
+          const SizedBox(height: 12),
+          if (items.isEmpty)
+            Text('None of the diary symptoms is listed for this medicine.',
+                style: text.bodySmall?.copyWith(color: AppColors.muted))
+          else ...[
+            Text('You may notice', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final w in items)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: AppColors.raised,
+                    borderRadius: BorderRadius.circular(AppRadius.chip),
+                  ),
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: w.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    TextSpan(
+                        text: '  ${w.howOften}', style: const TextStyle(color: AppColors.muted)),
+                  ])),
+                ),
+            ]),
+          ],
+          const SizedBox(height: 14),
+          _howTo(context, Icons.edit_note, AppColors.teal,
+              'If you notice one, write it in your diary. The app checks it against all your medicines.'),
+          _howTo(context, Icons.medication_outlined, AppColors.teal,
+              'Keep taking it as your doctor said. Do not stop or change the dose on your own.'),
+          _howTo(
+              context,
+              Icons.local_hospital_outlined,
+              AppColors.serious,
+              'Get help right away (112) for: ${[
+                for (final (l, _) in warningPresets) l.toLowerCase()
+              ].join(', ')}.'),
+          if (widget.onLogSymptom != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: widget.onLogSymptom,
+                icon: const Icon(Icons.edit_note),
+                label: const Text('Log a symptom'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _howTo(BuildContext context, IconData icon, Color color, String line) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(line, style: Theme.of(context).textTheme.bodySmall)),
+        ]),
+      );
 }
 
 class _MedicineHeader extends StatelessWidget {
