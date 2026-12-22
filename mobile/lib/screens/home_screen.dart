@@ -149,37 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         isNext: steps[i].number == next,
                         isLast: i == steps.length - 1,
                       ),
-                    const SizedBox(height: 24),
-                    Material(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.card),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                        onTap: widget.onOpenFeedback,
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(children: [
-                            const IconTile(Icons.rate_review_outlined, size: 44),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('User Testing',
-                                      style: Theme.of(context).textTheme.titleSmall),
-                                  Text('Tried the app? Answer 5 short questions.',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(color: AppColors.muted)),
-                                ],
-                              ),
-                            ),
-                            const Icon(Icons.chevron_right, color: AppColors.muted),
-                          ]),
-                        ),
-                      ),
-                    ),
+                    const SizedBox(height: 12),
                     const SizedBox(height: 20),
                     Text(
                       'Not medical advice. In an emergency call 112.',
@@ -263,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const Icon(Icons.science_outlined, color: AppColors.pine, size: 20),
           const SizedBox(width: 10),
           Expanded(
-            child: Text('Demo Mode: you are trying the app with sample data.',
+            child: Text('Demo Mode (sample data)',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.pine)),
           ),
           TextButton(onPressed: widget.onSignOut, child: const Text('Exit')),

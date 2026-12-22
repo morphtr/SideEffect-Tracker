@@ -51,9 +51,10 @@ class IntensityBadge extends StatelessWidget {
   }
 }
 
-/// One result card: symptom, category, related medicine, frequency,
-/// the severity the user reported and the next step.
-class ResultCard extends StatelessWidget {
+/// One result card. Always visible: category, symptom name and what to do.
+/// "Show details" opens the facts: related medicine, how common, the severity
+/// the user reported and openFDA reports.
+class ResultCard extends StatefulWidget {
   const ResultCard({super.key, required this.symptom, this.intensity, this.label});
 
   final SymptomResult symptom;
@@ -63,15 +64,23 @@ class ResultCard extends StatelessWidget {
   final String? label;
 
   @override
+  State<ResultCard> createState() => _ResultCardState();
+}
+
+class _ResultCardState extends State<ResultCard> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) {
+    final symptom = widget.symptom;
+    final intensity = widget.intensity;
     final alert = alertFor(symptom, intensity: intensity);
     final style = styleFor(alert.level);
-    final name = label ?? symptom.displayName;
+    final name = widget.label ?? symptom.displayName;
     final ownWords = symptom.text.toLowerCase() != name.toLowerCase() &&
             symptom.text.toLowerCase() != (symptom.term ?? '').toLowerCase()
         ? symptom.text
         : null;
-
     final serious = alert.level == AlertLevel.serious;
     final reports = [
       for (final m in symptom.knownMatches)
@@ -81,71 +90,66 @@ class ResultCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         // Serious cards are tinted red so they stand out; the others stay white.
         color: serious ? style.background : AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
         border: serious ? Border.all(color: style.color.withValues(alpha: 0.35), width: 1.5) : null,
       ),
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
-            decoration: BoxDecoration(
-              color: serious ? style.color : style.background,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(style.icon, color: serious ? Colors.white : style.color, size: 16),
-              const SizedBox(width: 6),
-              Text(alert.title,
-                  style: TextStyle(
-                      color: serious ? Colors.white : style.color,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13)),
-            ]),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              IconTile(style.icon,
+                  size: 44,
+                  color: serious ? Colors.white : style.color,
+                  background: serious ? style.color : style.background),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(alert.title,
+                        style: text.labelMedium
+                            ?.copyWith(color: style.color, fontWeight: FontWeight.w600)),
+                    Text(name, style: text.titleLarge),
+                    if (ownWords != null)
+                      Text('You wrote: "$ownWords"',
+                          style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                  ],
+                ),
+              ),
+              if (intensity != null) IntensityBadge(value: intensity),
+            ],
           ),
           const SizedBox(height: 12),
-          Text(name, style: text.headlineSmall),
-          if (ownWords != null) ...[
-            const SizedBox(height: 2),
-            Text('You wrote: "$ownWords"', style: text.bodySmall?.copyWith(color: AppColors.muted)),
+          Text.rich(TextSpan(children: [
+            TextSpan(
+                text: 'Next step: ',
+                style: TextStyle(fontWeight: FontWeight.w700, color: style.color)),
+            TextSpan(text: alert.nextStep),
+          ])),
+          if (_open) ...[
+            const Padding(padding: EdgeInsets.symmetric(vertical: 14), child: Divider()),
+            _Row('Possibly related medicine', alert.medicines),
+            _Row('How common', alert.frequency),
+            if (intensity != null) _Row('Your severity', '$intensity / 10'),
+            // Week 6: real-world reports from openFDA (Student 1).
+            if (reports.isNotEmpty) _Row('openFDA reports', reports.join(', ')),
           ],
-          const SizedBox(height: 14),
-          _Row('Possibly related medicine', alert.medicines),
-          _Row('How common', alert.frequency),
-          if (intensity != null) _Row('Your severity', '$intensity / 10'),
-          // Week 6: real-world reports from openFDA (Student 1).
-          if (reports.isNotEmpty) _Row('openFDA reports', reports.join(', ')),
-          const SizedBox(height: 6),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: serious ? AppColors.surface : style.background,
-              borderRadius: BorderRadius.circular(AppRadius.control),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Icon(Icons.east, size: 18, color: style.color),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text.rich(TextSpan(children: [
-                    TextSpan(
-                        text: 'Next step: ',
-                        style: TextStyle(fontWeight: FontWeight.w700, color: style.color)),
-                    TextSpan(
-                        text: alert.nextStep, style: const TextStyle(fontWeight: FontWeight.w500)),
-                  ])),
-                ),
-              ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  foregroundColor: serious ? style.color : AppColors.teal),
+              onPressed: () => setState(() => _open = !_open),
+              icon: Icon(_open ? Icons.expand_less : Icons.expand_more, size: 20),
+              label: Text(_open ? 'Hide details' : 'Show details'),
             ),
           ),
         ],
@@ -260,9 +264,8 @@ class ReportNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      'Colours show how common a side effect is; red shows a safety warning. '
-      'Green does not mean the symptom is harmless. This app does not give a '
-      'diagnosis. Do not stop or change a medicine without asking your doctor.',
+      'Green does not mean harmless. This is not a diagnosis: do not stop or '
+      'change a medicine without asking your doctor.',
       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted),
     );
   }

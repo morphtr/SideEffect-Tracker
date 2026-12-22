@@ -173,7 +173,7 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                     ),
                   )
                 else ...[
-                  Text('Tap a medicine to see its side effects.',
+                  Text('Tap a medicine to see its common and rare side effects.',
                       style:
                           Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.muted)),
                   const SizedBox(height: 14),
@@ -184,95 +184,73 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
     );
   }
 
+  /// One medicine: a simple row. Tap = side effects; the menu has Edit and Delete.
   Widget _medicineCard(Medicine m) {
     final text = Theme.of(context).textTheme;
-    final pills = [
-      if (m.dose != null && m.dose!.isNotEmpty) (Icons.medication_liquid_outlined, m.dose!),
-      if (m.time != null) (Icons.schedule, 'Take at ${m.time}'),
-    ];
+    final dose = (m.dose != null && m.dose!.isNotEmpty) ? m.dose! : null;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => m.isChecked ? _openDetails(m) : _checkAgain(m),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 8, 16),
-                child: Row(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
+            child: Row(children: [
+              IconTile(m.isChecked ? Icons.medication : Icons.cloud_off_outlined,
+                  size: 48,
+                  color: m.isChecked ? AppColors.teal : AppColors.rare,
+                  background: m.isChecked ? AppColors.tealSoft : AppColors.rareSoft),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconTile(m.isChecked ? Icons.medication : Icons.cloud_off_outlined, size: 48),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(m.name, style: text.titleLarge),
-                          if (pills.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Wrap(spacing: 8, runSpacing: 8, children: [
-                              for (final (icon, label) in pills)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.canvas,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                    Icon(icon, size: 16, color: AppColors.pine),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(label,
-                                          style: text.bodySmall
-                                              ?.copyWith(fontWeight: FontWeight.w500)),
-                                    ),
-                                  ]),
-                                ),
-                            ]),
-                          ],
-                          if (m.startDate != null) ...[
-                            const SizedBox(height: 8),
-                            Text('Started ${formatDate(m.startDate!)}',
-                                style: text.bodySmall?.copyWith(color: AppColors.muted)),
-                          ],
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Edit',
-                      icon: const Icon(Icons.edit_outlined, color: AppColors.muted),
-                      onPressed: () => _addOrEdit(m),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete',
-                      icon: const Icon(Icons.delete_outline, color: AppColors.muted),
-                      onPressed: () => _deleteMedicine(m),
-                    ),
+                    Text(m.name, style: text.titleMedium),
+                    if (dose != null)
+                      Text(dose, style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                    if (!m.isChecked)
+                      Text('Not checked yet (server offline). Tap to check.',
+                          style: text.bodySmall?.copyWith(color: AppColors.rare)),
                   ],
                 ),
               ),
-              const Divider(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 16, 14),
-                child: Row(children: [
-                  Expanded(
-                    child: Text(
-                      m.isChecked
-                          ? 'View side effects'
-                          : 'Not checked yet (server offline). Tap to check.',
-                      style: text.titleSmall
-                          ?.copyWith(color: m.isChecked ? AppColors.teal : AppColors.rare),
-                    ),
-                  ),
-                  Icon(Icons.chevron_right, color: m.isChecked ? AppColors.teal : AppColors.rare),
-                ]),
+              if (m.time != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                      color: AppColors.canvas, borderRadius: BorderRadius.circular(10)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.schedule, size: 15, color: AppColors.pine),
+                    const SizedBox(width: 4),
+                    Text(m.time!, style: text.labelMedium),
+                  ]),
+                ),
+              PopupMenuButton<String>(
+                tooltip: 'Options',
+                icon: const Icon(Icons.more_vert, color: AppColors.muted),
+                onSelected: (v) {
+                  if (v == 'edit') _addOrEdit(m);
+                  if (v == 'delete') _deleteMedicine(m);
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                      value: 'edit',
+                      child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.edit_outlined),
+                          title: Text('Edit'))),
+                  PopupMenuItem(
+                      value: 'delete',
+                      child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.delete_outline),
+                          title: Text('Delete'))),
+                ],
               ),
-            ],
+            ]),
           ),
         ),
       ),

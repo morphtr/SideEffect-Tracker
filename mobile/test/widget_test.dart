@@ -60,6 +60,8 @@ Future<void> logSymptom(WidgetTester tester, {List<String> chips = const [], Str
     await tester.pump();
   }
   if (text.isNotEmpty) {
+    await tester.tap(find.text('Add details'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, text);
     await tester.pump();
   }
@@ -135,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     await acceptDisclaimer(tester);
 
-    expect(find.text('Demo Mode: you are trying the app with sample data.'), findsOneWidget);
+    expect(find.text('Demo Mode (sample data)'), findsOneWidget);
     expect(find.text('2 medicines added'), findsOneWidget);
     // The sample chest-pain entry gives a safety warning at the top of Home.
     expect(find.text('Important safety warning'), findsOneWidget);
@@ -143,9 +145,11 @@ void main() {
     await openTab(tester, 'Medicines');
     expect(find.text('Aspirin'), findsOneWidget);
     expect(find.text('Ibuprofen'), findsOneWidget);
-    expect(find.text('Take at 09:00'), findsOneWidget);
+    expect(find.text('09:00'), findsOneWidget);
 
     await openTab(tester, 'Home');
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('User Testing'));
     await tester.pumpAndSettle();
     expect(find.text('Results (0 of about 10 participants)'), findsOneWidget);
@@ -201,7 +205,9 @@ void main() {
     await addMedicine(tester, 'Aspirin');
     expect(find.text('Aspirin'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Edit'));
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     expect(find.text('Edit medicine'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).at(1), '500 mg');
@@ -209,7 +215,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('500 mg'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Delete'));
+    await tester.tap(find.byTooltip('Options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
     expect(find.text('No medicines yet'), findsOneWidget);
   });
@@ -307,6 +315,8 @@ void main() {
     expect(find.text('Rare Side Effects (1)'), findsOneWidget);
     expect(find.text('A rare side effect was found. Tell your doctor or pharmacist.'),
         findsOneWidget);
+    await tester.tap(find.text('Show details'));
+    await tester.pumpAndSettle();
     expect(fact('Possibly related medicine', 'Aspirin'), findsOneWidget);
     expect(fact('How common', 'Rare (less than 1 in 100 people): Aspirin (infrequent)'),
         findsOneWidget);
@@ -363,6 +373,8 @@ void main() {
 
   testWidgets('User Testing saves a real participant answer', (tester) async {
     await startApp(tester, tab: 'Home');
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('User Testing'));
     await tester.pumpAndSettle();
 

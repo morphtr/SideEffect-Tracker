@@ -44,6 +44,20 @@ class _DiaryScreenState extends State<DiaryScreen> {
   double _intensity = 3;
   String? _medicine;
   late DateTime _start = _nowRounded();
+  bool _showMore = false; // all symptom buttons, not only the most common
+  bool _showDetails = false; // medicine, start time and description
+
+  /// The buttons shown first: the most common complaints.
+  static const _quickTerms = {
+    'Headache',
+    'Dizziness',
+    'Nausea',
+    'Abdominal pain',
+    'Diarrhoea',
+    'Fatigue',
+    'Rash',
+    'Pruritus',
+  };
 
   static DateTime _nowRounded() {
     final n = DateTime.now();
@@ -147,6 +161,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
       _intensity = 3;
       _medicine = null;
       _start = _nowRounded();
+      _showDetails = false;
     });
     FocusScope.of(context).unfocus(); // close keyboard
     await _storage.saveDiaryEntries(_entries);
@@ -188,65 +203,44 @@ class _DiaryScreenState extends State<DiaryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Symptom Diary')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
               children: [
+                Text('Log a symptom in a few taps.',
+                    style: text.bodyMedium?.copyWith(color: AppColors.muted)),
+                const SizedBox(height: 16),
                 ..._buildForm(context),
-                const SizedBox(height: 32),
-                Text('Previous symptoms (${_entries.length})',
-                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 36),
+                Text('Previous symptoms (${_entries.length})', style: text.titleLarge),
                 const SizedBox(height: 12),
                 if (_entries.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 20),
                     child: Text('Nothing recorded yet.',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodyMedium
-                            ?.copyWith(color: AppColors.muted)),
+                        style: text.bodyMedium?.copyWith(color: AppColors.muted)),
                   )
                 else
-                  ..._entries.map(_buildEntryCard),
+                  for (var i = 0; i < _entries.length; i++)
+                    _buildEntryCard(_entries[i], last: i == _entries.length - 1),
               ],
             ),
     );
   }
 
-  /// One question of the form, on its own white panel.
-  Widget _question(String number, String title, List<Widget> children, {String? hint}) => Padding(
+  Widget _label(String title, {String? trailing}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: AppPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  alignment: Alignment.center,
-                  decoration:
-                      const BoxDecoration(color: AppColors.tealSoft, shape: BoxShape.circle),
-                  child: Text(number,
-                      style: const TextStyle(
-                          color: AppColors.pine, fontSize: 14, fontWeight: FontWeight.w700)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
-                if (hint != null)
-                  Text(hint,
-                      style:
-                          Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted)),
-              ]),
-              const SizedBox(height: 16),
-              ...children,
-            ],
-          ),
-        ),
+        child: Row(children: [
+          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+          if (trailing != null)
+            Text(trailing,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted)),
+        ]),
       );
 
   Widget _chip(String label, String term, {bool warning = false}) {
@@ -256,6 +250,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
       label: Text(label),
       selected: selected,
       selectedColor: warning ? AppColors.seriousSoft : AppColors.tealSoft,
+      avatar: selected ? Icon(Icons.check, size: 18, color: color) : null,
       labelStyle: TextStyle(
         color: warning ? AppColors.serious : AppColors.ink,
         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
@@ -276,139 +271,181 @@ class _DiaryScreenState extends State<DiaryScreen> {
               ? 'Strong'
               : 'Very strong';
 
-  List<Widget> _buildForm(BuildContext context) {
+  /// 1-10 like a pain scale in a clinic: ten numbers, one tap.
+  Widget _severityScale() {
     final value = _intensity.round();
-    final text = Theme.of(context).textTheme;
-    return [
-      _question('1', 'What do you feel?', [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (label, term) in symptomPresets) _chip(label, term),
-        ]),
-        const SizedBox(height: 20),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Row(children: [
-          const Icon(Icons.gpp_maybe_outlined, size: 18, color: AppColors.serious),
-          const SizedBox(width: 6),
-          Text('Warning signs', style: text.titleSmall?.copyWith(color: AppColors.serious)),
-        ]),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final (label, term) in warningPresets) _chip(label, term, warning: true),
-        ]),
-      ]),
-      _question('2', 'How strong is it?', [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text.rich(TextSpan(children: [
-              TextSpan(
-                  text: '$value',
-                  style: TextStyle(
-                      fontSize: 40,
-                      height: 1,
-                      fontWeight: FontWeight.w700,
-                      color: intensityColor(value))),
-              const TextSpan(
-                  text: '/10',
-                  style:
-                      TextStyle(fontSize: 17, color: AppColors.muted, fontWeight: FontWeight.w500)),
-            ])),
-            const SizedBox(width: 12),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Text(_strengthWord(value),
-                  style: text.titleMedium?.copyWith(color: intensityColor(value))),
+          for (var n = 1; n <= 10; n++) ...[
+            if (n > 1) const SizedBox(width: 4),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: n == value,
+                label: 'Severity $n of 10',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() => _intensity = n.toDouble()),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: n == value ? intensityColor(n) : AppColors.canvas,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text('$n',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                            color: n == value ? Colors.white : AppColors.ink)),
+                  ),
+                ),
+              ),
             ),
           ],
-        ),
-        const SizedBox(height: 8),
-        SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            activeTrackColor: intensityColor(value),
-            thumbColor: intensityColor(value),
-            inactiveTrackColor: AppColors.canvas,
-            tickMarkShape: SliderTickMarkShape.noTickMark,
-          ),
-          child: Slider(
-            value: _intensity,
-            min: 1,
-            max: 10,
-            divisions: 9,
-            label: '$value',
-            onChanged: (v) => setState(() => _intensity = v),
-          ),
-        ),
-        Row(children: [
-          Text('1', style: text.bodySmall?.copyWith(color: AppColors.muted)),
-          const Spacer(),
-          Text('10', style: text.bodySmall?.copyWith(color: AppColors.muted)),
         ]),
-      ]),
-      _question(
-        '3',
-        'Which medicine might be related?',
-        hint: 'Optional',
-        [
-          if (_medicines.isEmpty)
-            Row(children: [
-              Expanded(
-                  child: Text('No medicines added yet.',
-                      style: text.bodyMedium?.copyWith(color: AppColors.muted))),
-              if (widget.onAddMedicine != null)
-                TextButton(onPressed: widget.onAddMedicine, child: const Text('Add medicine')),
-            ])
-          else
-            DropdownButtonFormField<String?>(
-              key: ValueKey('med${_medicines.length}$_medicine'),
-              initialValue: _medicine,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Medicine'),
-              items: [
-                const DropdownMenuItem<String?>(value: null, child: Text('Not sure')),
-                for (final m in _medicines)
-                  DropdownMenuItem<String?>(value: m.name, child: Text(m.name)),
-              ],
-              onChanged: (v) => setState(() => _medicine = v),
+        const SizedBox(height: 10),
+        Text.rich(TextSpan(children: [
+          TextSpan(
+              text: '$value/10',
+              style: TextStyle(fontWeight: FontWeight.w700, color: intensityColor(value))),
+          TextSpan(
+              text: '  ${_strengthWord(value)}', style: const TextStyle(color: AppColors.muted)),
+        ])),
+      ],
+    );
+  }
+
+  List<Widget> _buildForm(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final visible = _showMore
+        ? symptomPresets
+        : symptomPresets.where((p) => _quickTerms.contains(p.$2) || _selected.contains(p.$2));
+    return [
+      AppPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _label('How do you feel?'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (label, term) in visible) _chip(label, term),
+            ]),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                onPressed: () => setState(() => _showMore = !_showMore),
+                icon: Icon(_showMore ? Icons.expand_less : Icons.expand_more),
+                label: Text(_showMore ? 'Fewer symptoms' : 'More symptoms'),
+              ),
             ),
-        ],
+            const SizedBox(height: 8),
+            Text('Warning signs', style: text.titleSmall?.copyWith(color: AppColors.serious)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (label, term) in warningPresets) _chip(label, term, warning: true),
+            ]),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Divider()),
+            _label('How strong is it?'),
+            _severityScale(),
+          ],
+        ),
       ),
-      _question('4', 'When did it start?', [
-        Row(children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: _pickDate,
-              icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              label: Text(friendlyDate(_start), overflow: TextOverflow.ellipsis),
+      const SizedBox(height: 12),
+      AppPanel(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              onTap: () => setState(() => _showDetails = !_showDetails),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 16, 16),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Add details', style: text.titleMedium),
+                        Text(_detailsSummary(),
+                            style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                      ],
+                    ),
+                  ),
+                  Icon(_showDetails ? Icons.expand_less : Icons.expand_more,
+                      color: AppColors.muted),
+                ]),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: _pickTime,
-              icon: const Icon(Icons.schedule, size: 18),
-              label: Text(formatTime(_start)),
-            ),
-          ),
-        ]),
-      ]),
-      _question(
-        '5',
-        'Anything else?',
-        hint: 'Optional',
-        [
-          TextField(
-            controller: _textCtrl,
-            minLines: 3,
-            maxLines: 5,
-            maxLength: 1000,
-            textCapitalization: TextCapitalization.sentences,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'In your own words, e.g. "after lunch my stomach hurt"',
-            ),
-          ),
-        ],
+            if (_showDetails)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_medicines.isEmpty)
+                      Row(children: [
+                        Expanded(
+                            child: Text('No medicines added yet.',
+                                style: text.bodyMedium?.copyWith(color: AppColors.muted))),
+                        if (widget.onAddMedicine != null)
+                          TextButton(
+                              onPressed: widget.onAddMedicine, child: const Text('Add medicine')),
+                      ])
+                    else
+                      DropdownButtonFormField<String?>(
+                        key: ValueKey('med${_medicines.length}$_medicine'),
+                        initialValue: _medicine,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Related medicine'),
+                        items: [
+                          const DropdownMenuItem<String?>(value: null, child: Text('Not sure')),
+                          for (final m in _medicines)
+                            DropdownMenuItem<String?>(value: m.name, child: Text(m.name)),
+                        ],
+                        onChanged: (v) => setState(() => _medicine = v),
+                      ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickDate,
+                          icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                          label: Text(friendlyDate(_start), overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickTime,
+                          icon: const Icon(Icons.schedule, size: 18),
+                          label: Text(formatTime(_start)),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _textCtrl,
+                      minLines: 2,
+                      maxLines: 5,
+                      maxLength: 1000,
+                      textCapitalization: TextCapitalization.sentences,
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(
+                        hintText: 'Describe it in your own words (optional)',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 20),
       FilledButton.icon(
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(58),
@@ -428,69 +465,91 @@ class _DiaryScreenState extends State<DiaryScreen> {
     ];
   }
 
-  Widget _buildEntryCard(DiaryEntry entry) {
+  /// One line under "Add details": what is set now.
+  String _detailsSummary() {
+    final when =
+        isSameDay(_start, DateTime.now()) ? 'Today, ${formatTime(_start)}' : friendlyDate(_start);
+    final parts = [
+      _medicine ?? 'Medicine, time, note',
+      if (_medicine != null) when,
+      if (_textCtrl.text.trim().isNotEmpty) 'note added',
+    ];
+    return parts.join(', ');
+  }
+
+  /// One entry on the history timeline: coloured severity dot, line to the next.
+  Widget _buildEntryCard(DiaryEntry entry, {bool last = false}) {
     final text = Theme.of(context).textTheme;
     final title =
         entry.symptoms.isNotEmpty ? entry.symptoms.map(presetLabel).join(', ') : entry.text;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppPanel(
-        padding: const EdgeInsets.fromLTRB(20, 16, 8, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.startedAt == null
-                            ? friendlyDate(entry.date)
-                            : '${friendlyDate(entry.start)}, ${formatTime(entry.start)}',
-                        style: text.bodySmall?.copyWith(color: AppColors.muted),
+    final color = entry.intensity == null ? AppColors.muted : intensityColor(entry.intensity!);
+    final meta = [
+      entry.startedAt == null
+          ? friendlyDate(entry.date)
+          : '${friendlyDate(entry.start)}, ${formatTime(entry.start)}',
+      if (entry.medicine != null) entry.medicine!,
+    ].join('  |  ');
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 24,
+            child: Column(children: [
+              const SizedBox(height: 22),
+              Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+              if (!last) Expanded(child: Container(width: 2, color: AppColors.line)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Material(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(18),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: widget.onAnalyze == null ? null : () => widget.onAnalyze!(entry),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, style: text.titleSmall),
+                            const SizedBox(height: 2),
+                            Text(meta,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(title, style: text.titleMedium),
-                    ],
+                      if (entry.intensity != null) IntensityBadge(value: entry.intensity!),
+                      PopupMenuButton<String>(
+                        tooltip: 'Options',
+                        icon: const Icon(Icons.more_vert, color: AppColors.muted),
+                        onSelected: (v) {
+                          if (v == 'report') widget.onAnalyze?.call(entry);
+                          if (v == 'delete') _deleteEntry(entry);
+                        },
+                        itemBuilder: (context) => [
+                          if (widget.onAnalyze != null)
+                            const PopupMenuItem(value: 'report', child: Text('View report')),
+                          const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                        ],
+                      ),
+                    ]),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Delete',
-                  icon: const Icon(Icons.delete_outline, color: AppColors.muted),
-                  onPressed: () => _deleteEntry(entry),
-                ),
-              ],
-            ),
-            if (entry.symptoms.isNotEmpty && entry.text.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4, right: 12),
-                child: Text('"${entry.text}"',
-                    style: text.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
               ),
-            const SizedBox(height: 8),
-            Row(children: [
-              if (entry.intensity != null) IntensityBadge(value: entry.intensity!),
-              if (entry.medicine != null) ...[
-                const SizedBox(width: 10),
-                const Icon(Icons.medication_outlined, size: 16, color: AppColors.muted),
-                const SizedBox(width: 4),
-                Flexible(
-                    child: Text(entry.medicine!,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodySmall?.copyWith(color: AppColors.muted))),
-              ],
-              const Spacer(),
-              if (widget.onAnalyze != null)
-                TextButton(
-                  onPressed: () => widget.onAnalyze!(entry),
-                  child: const Text('View report'),
-                ),
-            ]),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
