@@ -472,6 +472,56 @@ void main() {
     expect(days[days.length - 2].$2, 0); // 21 Dec: nothing
   });
 
+  test('History sentence: two reports today say "today", not "since today"', () {
+    final now = DateTime.now();
+    final h = SymptomHistory(term: 'Dizziness', count: 2, first: now);
+    expect(h.sentence, 'Reported 2 times today.');
+    expect(
+        SymptomHistory(term: 'Dizziness', count: 1, first: now).sentence, 'Reported once, today.');
+  });
+
+  // ---------------- Small phones ----------------
+
+  for (final width in [320.0, 360.0]) {
+    testWidgets('No text overflows on a ${width.round()} px phone with large text', (tester) async {
+      await startApp(tester);
+      // Narrow phone, very tall so every card is built; phone font at 130 %.
+      tester.view.physicalSize = Size(width * 2, 6000);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+
+      await addMedicine(tester, 'Aspirin');
+      await tester.tap(find.byTooltip('Mark as taken'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aspirin').last);
+      await tester.pumpAndSettle(); // medicine screen + What to watch for
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Serious + common + rare cards, pinned warning, history.
+      await logSymptom(tester, chips: ['Nausea', 'Dizziness', 'Chest pain']);
+      expect(find.text('Seek Medical Attention'), findsOneWidget);
+      await tester.tap(find.text('Show details').first);
+      await tester.pumpAndSettle();
+
+      await openTab(tester, 'More');
+      await tester.tap(find.text('My Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Check my medicines'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('User Testing'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await openTab(tester, 'Medicines');
+      // Any RenderFlex overflow above would have failed the test.
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   // ---------------- My Profile ----------------
 
   testWidgets('My Profile: allergy matches a saved medicine, conditions are saved', (tester) async {

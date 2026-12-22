@@ -9,6 +9,7 @@ import 'diary_screen.dart';
 import 'feedback_screen.dart';
 import 'medicine_list_screen.dart';
 import 'more_screen.dart';
+import '../theme/app_theme.dart';
 import 'profile_screen.dart';
 import 'report_screen.dart';
 
@@ -218,9 +219,10 @@ class _HomeShellState extends State<HomeShell> {
         body: body,
         // Floating capsule bar at the bottom.
         bottomNavigationBar: SafeArea(
-          minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          minimum: const EdgeInsets.fromLTRB(10, 0, 10, 10),
           child: DecoratedBox(
             decoration: BoxDecoration(
+              color: AppColors.raised,
               borderRadius: BorderRadius.circular(32),
               border: Border.all(color: const Color(0xFF333333)),
               boxShadow: const [
@@ -229,15 +231,24 @@ class _HomeShellState extends State<HomeShell> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(32),
-              child: NavigationBar(
-                selectedIndex: _currentIndex,
-                onDestinationSelected: _open,
-                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                destinations: [
-                  for (final d in _destinations)
-                    NavigationDestination(
-                        icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
-                ],
+              // Inner padding keeps the outer labels away from the round corners.
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: MediaQuery(
+                  // The bar has a fixed height: very large system fonts would not fit.
+                  data: MediaQuery.of(context).copyWith(
+                      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15)),
+                  child: NavigationBar(
+                    selectedIndex: _currentIndex,
+                    onDestinationSelected: _open,
+                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                    destinations: [
+                      for (final d in _destinations)
+                        NavigationDestination(
+                            icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

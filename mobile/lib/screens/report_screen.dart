@@ -411,8 +411,10 @@ class _ReportScreenState extends State<ReportScreen> {
               decoration: BoxDecoration(color: styleFor(level).color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 10),
-            Text('${_sectionTitle(level)} (${byLevel[level]!.length})',
-                style: Theme.of(context).textTheme.titleMedium),
+            Expanded(
+              child: Text('${_sectionTitle(level)} (${byLevel[level]!.length})',
+                  style: Theme.of(context).textTheme.titleMedium),
+            ),
           ]),
           const SizedBox(height: 10),
           for (final s in byLevel[level]!)

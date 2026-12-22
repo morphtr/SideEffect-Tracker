@@ -90,9 +90,9 @@ ThemeData buildAppTheme() {
       toolbarHeight: 68,
       titleTextStyle: TextStyle(
           fontFamily: font,
-          fontSize: 28,
+          fontSize: 24,
           fontWeight: FontWeight.w700,
-          letterSpacing: -0.5,
+          letterSpacing: -0.4,
           color: AppColors.ink),
     ),
     cardTheme: CardThemeData(
@@ -160,7 +160,7 @@ ThemeData buildAppTheme() {
       height: 70,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
             fontFamily: font,
-            fontSize: 12.5,
+            fontSize: 12,
             fontWeight: states.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
             color: states.contains(WidgetState.selected) ? AppColors.teal : AppColors.muted,
           )),

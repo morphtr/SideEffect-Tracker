@@ -22,6 +22,12 @@ class SideEffectTrackerApp extends StatelessWidget {
       title: 'SideEffect Tracker',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      // Respect the phone's font size, but not so large that cards break.
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3)),
+        child: child!,
+      ),
       home: AuthGate(api: api),
     );
   }

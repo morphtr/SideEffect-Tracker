@@ -378,15 +378,20 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                         Theme.of(context).textTheme.titleSmall?.copyWith(color: AppColors.serious)),
                 Text('"$flag" on ${friendlyDate(entry.start)}. Seek medical attention.',
                     style: Theme.of(context).textTheme.bodySmall),
+                // Under the text, so a narrow phone has room for both.
+                if (widget.onAnalyze != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                          foregroundColor: AppColors.serious, visualDensity: VisualDensity.compact),
+                      onPressed: () => widget.onAnalyze!(entry),
+                      child: const Text('View report'),
+                    ),
+                  ),
               ],
             ),
           ),
-          if (widget.onAnalyze != null)
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: AppColors.serious),
-              onPressed: () => widget.onAnalyze!(entry),
-              child: const Text('View report'),
-            ),
         ]),
       );
 

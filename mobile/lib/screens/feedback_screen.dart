@@ -237,11 +237,12 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           Text(usabilityTasks[i], style: text.titleSmall),
           const SizedBox(height: 12),
           Row(children: [
-            Text(_time(t.seconds),
-                style: text.headlineSmall?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    color: running ? AppColors.teal : AppColors.ink)),
-            const Spacer(),
+            Expanded(
+              child: Text(_time(t.seconds),
+                  style: text.headlineSmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: running ? AppColors.teal : AppColors.ink)),
+            ),
             FilledButton.icon(
               style: running
                   ? FilledButton.styleFrom(

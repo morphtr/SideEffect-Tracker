@@ -36,7 +36,9 @@ class SymptomHistory {
     final relative = when == 'Today' || when == 'Yesterday';
     final since = count == 1
         ? (relative ? ', ${when.toLowerCase()}.' : ', on $when.')
-        : (relative ? ' since ${when.toLowerCase()}.' : ' since $when.');
+        : when == 'Today'
+            ? ' today.' // "Reported 2 times today.", not "since today"
+            : (relative ? ' since ${when.toLowerCase()}.' : ' since $when.');
     final d = daysAfterStart;
     final after = (medicine == null || d == null)
         ? ''

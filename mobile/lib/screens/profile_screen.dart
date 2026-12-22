@@ -103,7 +103,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Row(children: [
           Icon(icon, size: 20, color: AppColors.teal),
           const SizedBox(width: 10),
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
         ]),
       );
 
@@ -114,8 +114,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Widget row(String label, Widget value) => SizedBox(
           height: 52,
           child: Row(children: [
-            Expanded(child: Text(label, style: text.bodyLarge)),
-            value,
+            Text(label, style: text.bodyLarge),
+            const SizedBox(width: 12),
+            // The value takes the rest of the row and shortens with "..." if needed.
+            Expanded(child: Align(alignment: Alignment.centerRight, child: value)),
           ]),
         );
     return AppPanel(
@@ -146,6 +148,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
             DropdownButton<String?>(
               key: const ValueKey('gender'),
               value: _profile.gender,
+              isExpanded: true,
+              alignment: AlignmentDirectional.centerEnd,
+              selectedItemBuilder: (_) => [
+                for (final g in [null, ..._genders])
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(g ?? 'Prefer not to say',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyLarge?.copyWith(color: AppColors.teal)),
+                  ),
+              ],
               underline: const SizedBox.shrink(),
               borderRadius: BorderRadius.circular(AppRadius.control),
               style: text.bodyLarge?.copyWith(color: AppColors.teal),

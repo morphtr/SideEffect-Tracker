@@ -156,7 +156,7 @@ extension on _MedicineDetailScreenState {
           Row(children: [
             const Icon(Icons.visibility_outlined, size: 20, color: AppColors.teal),
             const SizedBox(width: 10),
-            Text('What to watch for', style: text.titleMedium),
+            Expanded(child: Text('What to watch for', style: text.titleMedium)),
           ]),
           const SizedBox(height: 12),
           if (items.isEmpty)
@@ -243,9 +243,11 @@ class _MedicineHeader extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 16, color: AppColors.pine),
             const SizedBox(width: 6),
-            Text(label,
-                style:
-                    Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500)),
+            Flexible(
+              child: Text(label,
+                  style:
+                      Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500)),
+            ),
           ]),
         ),
     ]);

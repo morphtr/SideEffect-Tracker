@@ -179,7 +179,7 @@ class _PerMedicine extends StatelessWidget {
     return switch (classifyFrequency(m)) {
       FrequencyClass.common => ('Common$pct', AppColors.common),
       FrequencyClass.rare => ('Rare$pct', AppColors.rare),
-      FrequencyClass.unknown => ('Listed, frequency unknown', AppColors.unknown),
+      FrequencyClass.unknown => ('Listed, how often not known', AppColors.unknown),
     };
   }
 
@@ -199,13 +199,26 @@ class _PerMedicine extends StatelessWidget {
           for (final m in symptom.matches)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                Icon(Icons.medication, size: 16, color: _verdict(m).$2),
+              // Name left, verdict right; on a narrow phone both may wrap,
+              // but a word is never broken letter by letter.
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(Icons.medication, size: 16, color: _verdict(m).$2),
+                ),
                 const SizedBox(width: 8),
-                Expanded(child: Text(capitalize(m.drug), style: text.bodyMedium)),
-                Text(_verdict(m).$1,
-                    style: text.bodySmall
-                        ?.copyWith(color: _verdict(m).$2, fontWeight: FontWeight.w600)),
+                Expanded(
+                  flex: 5,
+                  child: Text(capitalize(m.drug), style: text.bodyMedium, softWrap: true),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 6,
+                  child: Text(_verdict(m).$1,
+                      textAlign: TextAlign.right,
+                      style: text.bodySmall
+                          ?.copyWith(color: _verdict(m).$2, fontWeight: FontWeight.w600)),
+                ),
               ]),
             ),
           if (known >= 2)
