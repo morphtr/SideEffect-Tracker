@@ -256,7 +256,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
       ),
       side: BorderSide(
-        color: selected ? color : (warning ? const Color(0xFFF1C9C6) : AppColors.line),
+        color: selected ? color : (warning ? const Color(0xFF5A2E2A) : AppColors.line),
         width: 1.5,
       ),
       onSelected: (v) => setState(() => v ? _selected.add(term) : _selected.remove(term)),
@@ -293,14 +293,14 @@ class _DiaryScreenState extends State<DiaryScreen> {
                     height: 44,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: n == value ? intensityColor(n) : AppColors.canvas,
+                      color: n == value ? intensityColor(n) : AppColors.raised,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text('$n',
                         style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
-                            color: n == value ? Colors.white : AppColors.ink)),
+                            color: n == value ? AppColors.onTeal : AppColors.ink)),
                   ),
                 ),
               ),

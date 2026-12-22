@@ -195,15 +195,31 @@ class _HomeShellState extends State<HomeShell> {
       }
       return Scaffold(
         body: body,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _currentIndex,
-          onDestinationSelected: _open,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: [
-            for (final d in _destinations)
-              NavigationDestination(
-                  icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
-          ],
+        // Floating capsule bar at the bottom.
+        bottomNavigationBar: SafeArea(
+          minimum: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(color: const Color(0xFF353D3B)),
+              boxShadow: const [
+                BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6)),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(32),
+              child: NavigationBar(
+                selectedIndex: _currentIndex,
+                onDestinationSelected: _open,
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                destinations: [
+                  for (final d in _destinations)
+                    NavigationDestination(
+                        icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
+                ],
+              ),
+            ),
+          ),
         ),
       );
     });
@@ -218,7 +234,7 @@ class _SideMenu extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelected;
 
-  static const _bg = Color(0xFF0D4A43); // AppColors.pine
+  static const _bg = Color(0xFF151A19); // a little lighter than the page
 
   @override
   Widget build(BuildContext context) {
@@ -243,7 +259,7 @@ class _SideMenu extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Material(
-                color: i == selected ? Colors.white.withValues(alpha: 0.12) : Colors.transparent,
+                color: i == selected ? const Color(0xFF1B3528) : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
@@ -252,7 +268,7 @@ class _SideMenu extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     child: Row(children: [
                       Icon(i == selected ? destinations[i].selectedIcon : destinations[i].icon,
-                          color: i == selected ? const Color(0xFF8FE0D4) : Colors.white70,
+                          color: i == selected ? const Color(0xFF4FC38A) : Colors.white70,
                           size: 22),
                       const SizedBox(width: 14),
                       Text(destinations[i].label,

@@ -107,7 +107,7 @@ class _ResultCardState extends State<ResultCard> {
               IconTile(style.icon,
                   size: 44,
                   color: serious ? Colors.white : style.color,
-                  background: serious ? style.color : style.background),
+                  background: serious ? AppColors.seriousStrong : style.background),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -199,14 +199,14 @@ class ReportSummary extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: AppColors.serious,
+          color: AppColors.seriousStrong,
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const IconTile(Icons.local_hospital,
-                size: 48, color: AppColors.serious, background: Colors.white),
+                size: 48, color: AppColors.seriousStrong, background: Colors.white),
             const SizedBox(width: 16),
             Expanded(
               child: Column(

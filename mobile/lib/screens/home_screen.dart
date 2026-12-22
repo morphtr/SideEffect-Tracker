@@ -251,7 +251,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(children: [
               const IconTile(Icons.gpp_maybe_outlined,
-                  size: 40, color: Colors.white, background: AppColors.serious),
+                  size: 40, color: Colors.white, background: AppColors.seriousStrong),
               const SizedBox(width: 12),
               Expanded(
                 child: Text('Important safety warning',
@@ -266,7 +266,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 'Seek medical attention. If it is severe or sudden, call 112.'),
             const SizedBox(height: 16),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.serious),
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.seriousStrong, foregroundColor: Colors.white),
               onPressed: () => widget.onAnalyze(entry),
               child: const Text('View report'),
             ),
@@ -343,7 +344,7 @@ class _StepRow extends StatelessWidget {
         width: 30,
         height: 30,
         decoration: const BoxDecoration(color: AppColors.teal, shape: BoxShape.circle),
-        child: const Icon(Icons.check, size: 18, color: Colors.white),
+        child: const Icon(Icons.check, size: 18, color: AppColors.onTeal),
       );
     }
     return Container(
@@ -351,7 +352,7 @@ class _StepRow extends StatelessWidget {
       height: 30,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isNext ? AppColors.pine : AppColors.surface,
+        color: isNext ? AppColors.teal : AppColors.surface,
         shape: BoxShape.circle,
         border: isNext ? null : Border.all(color: AppColors.line, width: 2),
       ),
@@ -359,7 +360,7 @@ class _StepRow extends StatelessWidget {
           style: TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 14,
-              color: isNext ? Colors.white : AppColors.muted)),
+              color: isNext ? AppColors.onTeal : AppColors.muted)),
     );
   }
 }
@@ -374,8 +375,11 @@ class _NextCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       key: const ValueKey('next-step'),
-      color: AppColors.pine,
-      borderRadius: BorderRadius.circular(AppRadius.card),
+      color: AppColors.tealSoft,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(color: AppColors.teal.withValues(alpha: 0.45), width: 1.5),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: step.onTap,
@@ -405,8 +409,6 @@ class _NextCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white, foregroundColor: AppColors.pine),
                   onPressed: step.onTap,
                   child: Text('Open ${step.title}'),
                 ),

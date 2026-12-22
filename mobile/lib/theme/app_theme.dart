@@ -1,28 +1,31 @@
 import 'package:material_ui/material_ui.dart';
 
-/// The app's colours. One place, so every screen looks the same.
+/// The app's colours (dark theme). One place, so every screen looks the same.
 class AppColors {
   AppColors._();
 
-  static const canvas = Color(0xFFF2F5F4); // page background (cool grey-green)
-  static const surface = Colors.white; // cards
-  static const ink = Color(0xFF12312D); // main text (deep pine)
-  static const muted = Color(0xFF5E716D); // secondary text
-  static const line = Color(0xFFE1E8E6); // hairlines, outlines
-  static const teal = Color(0xFF0B7F73); // primary actions
-  static const tealSoft = Color(0xFFE1F2EF); // selected / icon backgrounds
-  static const pine = Color(0xFF0D4A43); // the "next step" card
-  static const mint = Color(0xFF8FE0D4); // accents on pine
+  static const canvas = Color(0xFF0E1211); // page background (near black, a hint of green)
+  static const surface = Color(0xFF1A1F1E); // cards
+  static const raised = Color(0xFF252B29); // inputs, chips, the bottom bar
+  static const ink = Color(0xFFF1F5F3); // main text
+  static const muted = Color(0xFF9AA7A3); // secondary text
+  static const line = Color(0xFF2E3533); // hairlines, outlines
+  static const teal = Color(0xFF4FC38A); // primary green: buttons, selection
+  static const onTeal = Color(0xFF0B1F15); // text on the green
+  static const tealSoft = Color(0xFF1B3528); // green-tinted backgrounds
+  static const pine = Color(0xFF8BE0B4); // light green text / icons on tinted backgrounds
+  static const mint = Color(0xFF8BE0B4); // accents
 
   // Report categories (also used in report_widgets.dart).
-  static const serious = Color(0xFFC2362F);
-  static const seriousSoft = Color(0xFFFCEDEC);
-  static const rare = Color(0xFFA86200);
-  static const rareSoft = Color(0xFFFFF3DE);
-  static const common = Color(0xFF22784A);
-  static const commonSoft = Color(0xFFE7F4EC);
-  static const unknown = Color(0xFF56656B);
-  static const unknownSoft = Color(0xFFEEF1F2);
+  static const serious = Color(0xFFFF7A6E); // text / icons
+  static const seriousStrong = Color(0xFFD2443A); // filled red (banner, buttons)
+  static const seriousSoft = Color(0xFF3A1E1C);
+  static const rare = Color(0xFFF5A84A);
+  static const rareSoft = Color(0xFF3A2A16);
+  static const common = Color(0xFF4FC38A);
+  static const commonSoft = Color(0xFF1B3528);
+  static const unknown = Color(0xFFA9B4B8);
+  static const unknownSoft = Color(0xFF262D2F);
 }
 
 /// Corner radii: big surfaces are rounder than small controls.
@@ -35,9 +38,10 @@ class AppRadius {
 
 ThemeData buildAppTheme() {
   const font = 'Lexend';
-  final scheme = ColorScheme.fromSeed(seedColor: AppColors.teal).copyWith(
+  final scheme =
+      ColorScheme.fromSeed(seedColor: AppColors.teal, brightness: Brightness.dark).copyWith(
     primary: AppColors.teal,
-    onPrimary: Colors.white,
+    onPrimary: AppColors.onTeal,
     primaryContainer: AppColors.tealSoft,
     onPrimaryContainer: AppColors.pine,
     surface: AppColors.surface,
@@ -71,6 +75,7 @@ ThemeData buildAppTheme() {
 
   return ThemeData(
     useMaterial3: true,
+    brightness: Brightness.dark,
     fontFamily: font,
     colorScheme: scheme,
     textTheme: text.apply(bodyColor: AppColors.ink, displayColor: AppColors.ink),
@@ -100,7 +105,7 @@ ThemeData buildAppTheme() {
     dividerTheme: const DividerThemeData(color: AppColors.line, space: 1, thickness: 1),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.canvas,
+      fillColor: AppColors.raised,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       labelStyle: const TextStyle(color: AppColors.muted),
       hintStyle: const TextStyle(color: AppColors.muted),
@@ -140,7 +145,7 @@ ThemeData buildAppTheme() {
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: AppColors.teal,
-      foregroundColor: Colors.white,
+      foregroundColor: AppColors.onTeal,
       elevation: 2,
       highlightElevation: 4,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -148,24 +153,24 @@ ThemeData buildAppTheme() {
           const TextStyle(fontFamily: font, fontSize: 16, fontWeight: FontWeight.w600),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppColors.surface,
-      indicatorColor: AppColors.tealSoft,
+      backgroundColor: AppColors.raised,
+      indicatorColor: const Color(0xFF343C3A),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      height: 72,
+      height: 70,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
             fontFamily: font,
             fontSize: 12.5,
             fontWeight: states.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
-            color: states.contains(WidgetState.selected) ? AppColors.ink : AppColors.muted,
+            color: states.contains(WidgetState.selected) ? AppColors.teal : AppColors.muted,
           )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
             size: 26,
-            color: states.contains(WidgetState.selected) ? AppColors.pine : AppColors.muted,
+            color: states.contains(WidgetState.selected) ? AppColors.teal : AppColors.muted,
           )),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: AppColors.surface,
+      backgroundColor: AppColors.raised,
       selectedColor: AppColors.tealSoft,
       side: const BorderSide(color: AppColors.line, width: 1.5),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.chip)),
@@ -184,9 +189,11 @@ ThemeData buildAppTheme() {
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: SegmentedButton.styleFrom(
-        selectedBackgroundColor: AppColors.tealSoft,
-        selectedForegroundColor: AppColors.pine,
-        side: const BorderSide(color: AppColors.line, width: 1.5),
+        backgroundColor: AppColors.raised,
+        foregroundColor: AppColors.muted,
+        selectedBackgroundColor: AppColors.teal,
+        selectedForegroundColor: AppColors.onTeal,
+        side: const BorderSide(color: AppColors.raised, width: 1.5),
         textStyle: const TextStyle(fontFamily: font, fontSize: 14, fontWeight: FontWeight.w500),
       ),
     ),
@@ -199,9 +206,10 @@ ThemeData buildAppTheme() {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: AppColors.ink,
+      backgroundColor: AppColors.raised,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
-      contentTextStyle: const TextStyle(fontFamily: font, fontSize: 15, color: Colors.white),
+      contentTextStyle: const TextStyle(fontFamily: font, fontSize: 15, color: AppColors.ink),
+      actionTextColor: AppColors.teal,
     ),
     expansionTileTheme: const ExpansionTileThemeData(
       shape: Border(),
