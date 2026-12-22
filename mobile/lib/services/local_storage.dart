@@ -21,6 +21,10 @@ class LocalStorage {
 
   static String get _medicinesKey => '${userPrefix}medicines';
   static String get _diaryKey => '${userPrefix}diary_entries';
+  static String get _takenKey => '${userPrefix}taken';
+  static String get _moodKey => '${userPrefix}moods';
+  static String get _testsKey => '${userPrefix}usability_tests';
+  static String get _disclaimerKey => '${userPrefix}disclaimer_ok';
 
   Future<List<Medicine>> loadMedicines() async {
     final list = await _readList(_medicinesKey);
@@ -38,7 +42,68 @@ class LocalStorage {
   Future<void> saveDiaryEntries(List<DiaryEntry> entries) =>
       _writeList(_diaryKey, entries.map((e) => e.toJson()).toList());
 
+  // ---- Week 6: medicines taken, daily mood, usability tests ----
+
+  /// Day key, e.g. "2026-12-22".
+  static String dayKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Ids of the medicines marked as taken on [day].
+  Future<Set<String>> loadTaken(DateTime day) async {
+    final map = await _readMap(_takenKey);
+    return {...(map[dayKey(day)] as List<dynamic>? ?? []).cast<String>()};
+  }
+
+  Future<void> saveTaken(DateTime day, Set<String> ids) async {
+    final map = await _readMap(_takenKey);
+    map[dayKey(day)] = ids.toList();
+    await _writeMap(_takenKey, map);
+  }
+
+  /// Mood of [day]: 0 = great ... 4 = unwell (null = not chosen).
+  Future<int?> loadMood(DateTime day) async => (await _readMap(_moodKey))[dayKey(day)] as int?;
+
+  Future<Map<String, int>> loadMoods() async =>
+      (await _readMap(_moodKey)).map((k, v) => MapEntry(k, v as int));
+
+  Future<void> saveMood(DateTime day, int mood) async {
+    final map = await _readMap(_moodKey);
+    map[dayKey(day)] = mood;
+    await _writeMap(_moodKey, map);
+  }
+
+  Future<List<Map<String, dynamic>>> loadUsabilityTests() => _readList(_testsKey);
+
+  Future<void> saveUsabilityTests(List<Map<String, dynamic>> tests) =>
+      _writeList(_testsKey, tests);
+
+  Future<bool> disclaimerAccepted() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_disclaimerKey) ?? false;
+  }
+
+  Future<void> acceptDisclaimer() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_disclaimerKey, true);
+  }
+
   // ---- helpers ----
+
+  Future<Map<String, dynamic>> _readMap(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _writeMap(String key, Map<String, dynamic> map) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, jsonEncode(map));
+  }
 
   Future<List<Map<String, dynamic>>> _readList(String key) async {
     final prefs = await SharedPreferences.getInstance();

@@ -17,6 +17,8 @@ dependencies:
   http: ^1.2.0
   # Sign-in: passwords are stored only as salted SHA-256 hashes
   crypto: ^3.0.3
+  # Web build: print the report / download CSV files
+  web: ^1.1.0
 
 dev_dependencies:
   flutter_test:

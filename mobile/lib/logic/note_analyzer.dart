@@ -42,6 +42,32 @@ class NoteAnalysis {
   });
 }
 
+/// Results stay while the app is open, so Gemini is not asked again for the
+/// same note. Key: note id + medicines.
+final _cache = <String, NoteAnalysis>{};
+
+String _key(String entryId, List<String> medicines) => '$entryId|${medicines.join(',')}';
+
+/// The analysis of a note, from the cache or from the backend.
+Future<NoteAnalysis> analyzeEntry(
+    ApiClient api, String entryId, List<String> medicines, String note,
+    {bool force = false}) async {
+  final key = _key(entryId, medicines);
+  if (!force && _cache.containsKey(key)) return _cache[key]!;
+  final result = await analyzeNote(api, medicines, note);
+  _cache[key] = result;
+  return result;
+}
+
+/// The newest cached analysis of a note (any medicines), or null.
+NoteAnalysis? cachedAnalysis(String entryId) {
+  NoteAnalysis? found;
+  _cache.forEach((k, v) {
+    if (k.startsWith('$entryId|')) found = v;
+  });
+  return found;
+}
+
 Future<NoteAnalysis> analyzeNote(
     ApiClient api, List<String> medicines, String note) async {
   try {

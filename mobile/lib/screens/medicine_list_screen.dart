@@ -13,9 +13,13 @@ import 'medicine_detail_screen.dart';
 /// SIDER database (spelling is corrected), and tapping a medicine shows its
 /// real known side effects.
 class MedicineListScreen extends StatefulWidget {
-  const MedicineListScreen({super.key, required this.api});
+  const MedicineListScreen({super.key, required this.api, this.refreshToken = 0});
 
   final ApiClient api;
+
+  /// Changes every time the tab is opened: reload (e.g. "taken" was
+  /// changed on the Home screen).
+  final int refreshToken;
 
   @override
   State<MedicineListScreen> createState() => _MedicineListScreenState();
@@ -24,6 +28,7 @@ class MedicineListScreen extends StatefulWidget {
 class _MedicineListScreenState extends State<MedicineListScreen> {
   final _storage = const LocalStorage();
   List<Medicine> _medicines = [];
+  Set<String> _taken = {}; // ids taken today
   bool _loading = true;
 
   @override
@@ -32,11 +37,19 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(MedicineListScreen old) {
+    super.didUpdateWidget(old);
+    if (old.refreshToken != widget.refreshToken) _load();
+  }
+
   Future<void> _load() async {
     final meds = await _storage.loadMedicines();
+    final taken = await _storage.loadTaken(DateTime.now());
     if (!mounted) return;
     setState(() {
       _medicines = meds;
+      _taken = taken;
       _loading = false;
     });
   }
@@ -90,18 +103,17 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
         _showMessage('"${m.name}" is not in the drug database.');
         return;
       }
-      _putInList(Medicine(
-        id: m.id,
-        name: m.name,
-        dose: m.dose,
-        addedAt: m.addedAt,
-        matchedDrug: info.matchedDrug,
-        sideEffectCount: info.count,
-      ));
+      _putInList(m.copyWith(matchedDrug: info.matchedDrug, sideEffectCount: info.count));
       _showMessage('${m.name} found: ${info.count} known side effects.');
     } on ApiException catch (e) {
       if (mounted) _showMessage(e.message);
     }
+  }
+
+  /// Week 6: "Mark taken" for today (tap again to undo).
+  void _toggleTaken(Medicine m) {
+    setState(() => _taken.contains(m.id) ? _taken.remove(m.id) : _taken.add(m.id));
+    _storage.saveTaken(DateTime.now(), _taken);
   }
 
   void _openDetails(Medicine m) {
@@ -133,9 +145,10 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
       );
   }
 
-  /// "500 mg · aspirin · 70 known side effects" or "Not checked yet".
+  /// "09:00 · 500 mg · aspirin · 70 known side effects" or "Not checked yet".
   String _subtitle(Medicine m) {
     final parts = <String>[
+      if (m.time != null) m.time!,
       if (m.dose != null && m.dose!.isNotEmpty) m.dose!,
       if (m.isChecked && m.matchedDrug!.toLowerCase() != m.name.toLowerCase())
         'SIDER: ${m.matchedDrug}',
@@ -158,36 +171,69 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _medicines.isEmpty
               ? const _EmptyState()
-              : ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 96),
-                  itemCount: _medicines.length,
-                  separatorBuilder: (_, __) => const Divider(height: 1),
-                  itemBuilder: (context, i) {
-                    final m = _medicines[i];
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                  itemCount: _medicines.length + 1,
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Taken today: ${_medicines.where((m) => _taken.contains(m.id)).length}'
+                          ' of ${_medicines.length}. Tap a medicine to see its real side effects.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      );
+                    }
+                    final m = _medicines[index - 1];
+                    final taken = _taken.contains(m.id);
                     return Dismissible(
                       key: ValueKey(m.id),
                       direction: DismissDirection.endToStart,
                       background: Container(
-                        color: Theme.of(context).colorScheme.errorContainer,
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.symmetric(horizontal: 24),
                         child: const Icon(Icons.delete_outline),
                       ),
                       onDismissed: (_) => _deleteMedicine(m),
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          child: Icon(m.isChecked
-                              ? Icons.medication
-                              : Icons.cloud_off_outlined),
-                        ),
-                        title: Text(m.name),
-                        subtitle: Text(_subtitle(m)),
-                        onTap: () =>
-                            m.isChecked ? _openDetails(m) : _checkAgain(m),
-                        trailing: IconButton(
-                          tooltip: 'Delete',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _deleteMedicine(m),
+                      child: Card(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                          leading: CircleAvatar(
+                            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                            child: Icon(
+                                m.isChecked ? Icons.medication : Icons.cloud_off_outlined,
+                                color: Theme.of(context).colorScheme.primary),
+                          ),
+                          title: Text(m.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(_subtitle(m)),
+                          onTap: () => m.isChecked ? _openDetails(m) : _checkAgain(m),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              taken
+                                  ? FilledButton.tonalIcon(
+                                      onPressed: () => _toggleTaken(m),
+                                      icon: const Icon(Icons.check, size: 18),
+                                      label: const Text('Taken'),
+                                    )
+                                  : OutlinedButton(
+                                      onPressed: () => _toggleTaken(m),
+                                      child: const Text('Mark taken'),
+                                    ),
+                              IconButton(
+                                tooltip: 'Delete',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => _deleteMedicine(m),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -246,6 +292,7 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _doseCtrl = TextEditingController();
+  TimeOfDay? _time; // Week 6: when to take it (optional)
 
   bool _checking = false; // waiting for the server
   bool _offline = false; // server not reachable -> allow "Add anyway"
@@ -277,7 +324,19 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
       addedAt: DateTime.now(),
       matchedDrug: matchedDrug,
       sideEffectCount: count,
+      time: _time == null
+          ? null
+          : '${_time!.hour.toString().padLeft(2, '0')}:${_time!.minute.toString().padLeft(2, '0')}',
     );
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time ?? const TimeOfDay(hour: 9, minute: 0),
+      helpText: 'When do you take it?',
+    );
+    if (picked != null) setState(() => _time = picked);
   }
 
   Future<void> _submit() async {
@@ -353,6 +412,15 @@ class _AddMedicineDialogState extends State<AddMedicineDialog> {
                 hintText: 'e.g. 500 mg, twice a day',
               ),
               onFieldSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _pickTime,
+                icon: const Icon(Icons.schedule, size: 18),
+                label: Text(_time == null ? 'Time (optional)' : 'Take at ${_time!.format(context)}'),
+              ),
             ),
             if (_offline) ...[
               const SizedBox(height: 16),

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sideeffect_tracker/main.dart';
 import 'package:sideeffect_tracker/services/auth_service.dart';
+import 'package:sideeffect_tracker/services/local_storage.dart';
 
 import 'fake_backend.dart';
 
@@ -25,9 +26,17 @@ Future<void> startApp(WidgetTester tester, {bool offline = false, bool gemini = 
     String tab = 'Medicines'}) async {
   tallScreen(tester);
   await const AuthService().signUp('Test User', 'test@example.com', 'secret1');
+  await const LocalStorage().acceptDisclaimer();
   await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: offline, gemini: gemini)));
   await tester.pumpAndSettle();
   if (tab != 'Home') await openTab(tester, tab);
+}
+
+/// Closes the first-start "not medical advice" dialog.
+Future<void> acceptDisclaimer(WidgetTester tester) async {
+  expect(find.text('Before you start'), findsOneWidget);
+  await tester.tap(find.text('I understand'));
+  await tester.pumpAndSettle();
 }
 
 /// Opens "Add medicine", types [name] and presses the dialog's button.
@@ -42,7 +51,7 @@ Future<void> addMedicine(WidgetTester tester, String name, {String button = 'Add
 /// Diary tab: writes and saves a note.
 Future<void> writeNote(WidgetTester tester, String text) async {
   await openTab(tester, 'Diary');
-  await tester.enterText(find.byType(TextField), text);
+  await tester.enterText(find.byType(TextField).first, text);
   await tester.pump();
   await tester.tap(find.text('Save'));
   await tester.pumpAndSettle();
@@ -69,7 +78,8 @@ void main() {
     await tester.enterText(fields.at(3), 'secret1');
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
-    expect(find.text('Mustafa'), findsOneWidget); // greeting on Home
+    await acceptDisclaimer(tester);
+    expect(find.textContaining('Mustafa.'), findsOneWidget); // greeting on Home
 
     // Sign out from the account menu.
     await tester.tap(find.byTooltip('Account'));
@@ -88,7 +98,8 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(1), 'secret1');
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
-    expect(find.text('Mustafa'), findsOneWidget);
+    expect(find.text('Before you start'), findsNothing); // only the first time
+    expect(find.textContaining('Mustafa.'), findsOneWidget);
   });
 
   testWidgets('Password is stored only as a hash', (tester) async {
@@ -103,7 +114,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Use demo account'));
     await tester.pumpAndSettle();
-    expect(find.text('Demo'), findsOneWidget);
+    await acceptDisclaimer(tester);
+    expect(find.textContaining('Demo.'), findsOneWidget);
   });
 
   testWidgets('Each user has their own medicines', (tester) async {
@@ -118,23 +130,65 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Use demo account'));
     await tester.pumpAndSettle();
+    await acceptDisclaimer(tester);
     await openTab(tester, 'Medicines');
     expect(find.text('No medicines yet'), findsOneWidget);
   });
 
   // ---------------- Home ----------------
 
-  testWidgets('Home shows the counts and today\'s note', (tester) async {
+  testWidgets('Home: mood check-in and Mark taken', (tester) async {
     await startApp(tester);
     await addMedicine(tester, 'Aspirin');
-    await writeNote(tester, 'I feel dizzy');
     await openTab(tester, 'Home');
 
-    expect(find.text('Good morning,').evaluate().length +
-        find.text('Good afternoon,').evaluate().length +
-        find.text('Good evening,').evaluate().length, 1);
-    expect(find.text("Today's note is written"), findsOneWidget);
-    expect(find.text('1'), findsWidgets); // 1 medicine, 1 note, 1-day streak
+    await tester.tap(find.text('Good'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved for today. Tap to change.'), findsOneWidget);
+
+    await tester.tap(find.text('Mark taken'));
+    await tester.pumpAndSettle();
+    expect(find.text('Taken'), findsOneWidget);
+
+    // The Medicines tab shows the same "taken" state.
+    await openTab(tester, 'Medicines');
+    expect(find.text('Taken today: 1 of 1. Tap a medicine to see its real side effects.'),
+        findsOneWidget);
+  });
+
+  testWidgets('Diary: body map and intensity are saved with the note', (tester) async {
+    await startApp(tester, tab: 'Diary');
+    await tester.tap(find.byTooltip('Head'));
+    await tester.pumpAndSettle();
+    expect(find.text('Area: Head'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'I have a headache');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('3/10'), findsNWidgets(2)); // slider badge + saved note
+    expect(find.text('Head'), findsWidgets);
+  });
+
+  testWidgets('Report history shows the chart and export buttons', (tester) async {
+    await startApp(tester);
+    await writeNote(tester, 'I feel dizzy');
+    await openTab(tester, 'Report');
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Symptom intensity'), findsOneWidget);
+    expect(find.text('Print / Save PDF'), findsOneWidget);
+    expect(find.text('Download CSV'), findsOneWidget);
+    expect(find.text('Symptom history'), findsOneWidget);
+  });
+
+  testWidgets('Usability test result is saved', (tester) async {
+    await startApp(tester, tab: 'Testing');
+    expect(find.text('0/10'), findsOneWidget);
+    await tester.tap(find.text('Add a medicine'));
+    await tester.tap(find.text('Save test result'));
+    await tester.pumpAndSettle();
+    expect(find.text('1/10'), findsOneWidget);
+    expect(find.text('1/5 tasks · ease 5/5'), findsOneWidget);
   });
 
   // ---------------- Medicines (Weeks 2 and 5) ----------------
@@ -214,7 +268,7 @@ void main() {
     await startApp(tester, tab: 'Diary');
     expect(find.text('Past notes (0)'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'I feel dizzy');
+    await tester.enterText(find.byType(TextField).first, 'I feel dizzy');
     await tester.pump();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();

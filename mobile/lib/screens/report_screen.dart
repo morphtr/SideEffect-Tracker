@@ -2,13 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/demo_report.dart';
 import '../logic/alert_rules.dart';
+import '../logic/health_report.dart';
 import '../logic/note_analyzer.dart';
 import '../models/diary_entry.dart';
 import '../models/drug_info.dart';
+import '../models/medicine.dart';
 import '../models/report.dart';
 import '../services/api_client.dart';
+import '../services/export/export.dart';
 import '../services/local_storage.dart';
 import '../utils/date_format.dart';
+import '../widgets/body_map.dart';
 import '../widgets/report_widgets.dart';
 
 /// Side-effect report screen.
@@ -19,18 +23,23 @@ import '../widgets/report_widgets.dart';
 /// medicines in SIDER + openFDA (Student 1), and the alert rules of Week 4
 /// decide what to tell the user (Student 3).
 ///
+/// WEEK 6 — "History": all notes with intensity chart and summary;
+/// Print / Save PDF and Download CSV for a doctor's visit.
+///
 /// WEEK 4 — "Example": a fixed example note, checked against the user's
 /// medicines (real SIDER data). The red-flag switch shows rule 1.
 class ReportScreen extends StatefulWidget {
   const ReportScreen({
     super.key,
     required this.api,
+    this.userName = 'User',
     this.initialEntryId,
     this.onAddMedicine,
     this.onWriteNote,
   });
 
   final ApiClient api;
+  final String userName;
 
   /// The diary note to open (set when "Analyze" is pressed in the diary).
   final String? initialEntryId;
@@ -43,19 +52,16 @@ class ReportScreen extends StatefulWidget {
   State<ReportScreen> createState() => _ReportScreenState();
 }
 
-enum _Mode { note, example }
+enum _Mode { note, history, example }
 
 class _ReportScreenState extends State<ReportScreen> {
   final _storage = const LocalStorage();
-
-  /// Results stay while the app is open, so Gemini is not asked again
-  /// every time the tab is opened. Key: note id + medicines.
-  static final _cache = <String, NoteAnalysis>{};
 
   bool _loading = true;
   _Mode _mode = _Mode.note;
   List<DiaryEntry> _entries = [];
   List<String> _medicines = [];
+  List<Medicine> _medicineList = [];
   DiaryEntry? _entry;
 
   // "My note" mode
@@ -82,9 +88,10 @@ class _ReportScreenState extends State<ReportScreen> {
         final byDate = b.date.compareTo(a.date);
         return byDate != 0 ? byDate : b.createdAt.compareTo(a.createdAt);
       });
+    _medicineList = saved;
     _medicines = saved.map((m) => m.apiName).toList();
     _entries = entries;
-    if (entries.isEmpty) {
+    if (entries.isEmpty && _mode == _Mode.note) {
       _mode = _Mode.example;
       _entry = null;
     } else {
@@ -95,8 +102,10 @@ class _ReportScreenState extends State<ReportScreen> {
     }
     if (_mode == _Mode.note) {
       await _analyse();
-    } else {
+    } else if (_mode == _Mode.example) {
       await _buildExample();
+    } else if (mounted) {
+      setState(() => _loading = false);
     }
   }
 
@@ -108,15 +117,13 @@ class _ReportScreenState extends State<ReportScreen> {
       if (mounted) setState(() => _loading = false);
       return;
     }
-    final key = '${entry.id}|${_medicines.join(',')}';
-    if (force) _cache.remove(key);
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final result = _cache[key] ?? await analyzeNote(widget.api, _medicines, entry.text);
-      _cache[key] = result;
+      final result =
+          await analyzeEntry(widget.api, entry.id, _medicines, entry.text, force: force);
       if (!mounted) return;
       setState(() {
         _analysis = result;
@@ -188,7 +195,11 @@ class _ReportScreenState extends State<ReportScreen> {
           IconButton(
             tooltip: 'Refresh',
             icon: const Icon(Icons.refresh),
-            onPressed: () => _mode == _Mode.note ? _analyse(force: true) : _buildExample(),
+            onPressed: () => _mode == _Mode.note
+                ? _analyse(force: true)
+                : _mode == _Mode.example
+                    ? _buildExample()
+                    : _load(),
           ),
           IconButton(
             tooltip: 'Alert rules',
@@ -201,18 +212,26 @@ class _ReportScreenState extends State<ReportScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           SegmentedButton<_Mode>(
+            showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: _Mode.note, label: Text('My note'), icon: Icon(Icons.edit_note)),
-              ButtonSegment(value: _Mode.example, label: Text('Example'), icon: Icon(Icons.science_outlined)),
+              ButtonSegment(value: _Mode.note, label: Text('My note')),
+              ButtonSegment(value: _Mode.history, label: Text('History')),
+              ButtonSegment(value: _Mode.example, label: Text('Example')),
             ],
             selected: {_mode},
             onSelectionChanged: (s) {
               setState(() => _mode = s.first);
-              _mode == _Mode.note ? _analyse() : _buildExample();
+              if (_mode == _Mode.note) _analyse();
+              if (_mode == _Mode.example) _buildExample();
             },
           ),
           const SizedBox(height: 12),
-          if (_mode == _Mode.note) ..._noteView(context) else ..._exampleView(context),
+          if (_mode == _Mode.note)
+            ..._noteView(context)
+          else if (_mode == _Mode.history)
+            ..._historyView(context)
+          else
+            ..._exampleView(context),
         ],
       ),
     );
@@ -334,6 +353,106 @@ class _ReportScreenState extends State<ReportScreen> {
         for (final s in symptoms) SymptomTile(symptom: s),
       ],
     ];
+  }
+
+  // ---------------- WEEK 6: history + export ----------------
+
+  Future<void> _print() async {
+    final opened = await printHtml(
+      buildReportHtml(userName: widget.userName, medicines: _medicineList, entries: _entries),
+      plainText:
+          buildReportText(userName: widget.userName, medicines: _medicineList, entries: _entries),
+    );
+    if (!opened && mounted) _snack('Report copied to the clipboard.');
+  }
+
+  Future<void> _csv() async {
+    final saved = await downloadText(
+        'sideeffect-report-${LocalDateKey.of(DateTime.now())}.csv', buildEntriesCsv(_entries));
+    if (!saved && mounted) _snack('CSV copied to the clipboard.');
+  }
+
+  void _snack(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  List<Widget> _historyView(BuildContext context) {
+    final avg = averageIntensity(_entries);
+    final days = _entries.map((e) => LocalDateKey.of(e.date)).toSet().length;
+    return [
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        FilledButton.icon(
+            onPressed: _print, icon: const Icon(Icons.print), label: const Text('Print / Save PDF')),
+        OutlinedButton.icon(
+            onPressed: _csv, icon: const Icon(Icons.download), label: const Text('Download CSV')),
+      ]),
+      const SizedBox(height: 12),
+      Row(children: [
+        StatBox(value: '${_entries.length}', label: 'Diary notes'),
+        const SizedBox(width: 8),
+        StatBox(value: avg == null ? '–' : avg.toStringAsFixed(1), label: 'Avg. intensity'),
+        const SizedBox(width: 8),
+        StatBox(value: '$days', label: 'Days tracked'),
+      ]),
+      const SizedBox(height: 12),
+      IntensityChart(entries: _entries),
+      const SizedBox(height: 16),
+      Text('Symptom history', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 4),
+      if (_entries.isEmpty)
+        const Text('No notes yet.')
+      else
+        for (final e in _entries)
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: ListTile(
+              title: Text(e.text, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text([
+                friendlyDate(e.date),
+                if (e.bodyArea != null) e.bodyArea!,
+                if (e.medicine != null) e.medicine!,
+                if (alertWord(_worst(e)).isNotEmpty) alertWord(_worst(e)),
+              ].join(' · ')),
+              trailing: e.intensity == null ? null : IntensityBadge(value: e.intensity!),
+              onTap: () {
+                setState(() {
+                  _mode = _Mode.note;
+                  _entry = e;
+                });
+                _analyse();
+              },
+            ),
+          ),
+      const SizedBox(height: 16),
+      Text('Medication list', style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 4),
+      if (_medicineList.isEmpty)
+        const Text('No medicines yet.')
+      else
+        for (final m in _medicineList)
+          Card(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: ListTile(
+              leading: const Icon(Icons.medication_outlined),
+              title: Text(m.name),
+              subtitle: Text([
+                if (m.time != null) m.time!,
+                if (m.dose != null) m.dose!,
+                if (m.sideEffectCount != null) '${m.sideEffectCount} known side effects (SIDER)',
+              ].join(' · ')),
+            ),
+          ),
+      const SizedBox(height: 8),
+      Text(
+        'A note linked to a medicine is your own choice, not proof that the medicine caused it.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ];
+  }
+
+  AlertLevel? _worst(DiaryEntry e) {
+    final a = cachedAnalysis(e.id);
+    return a == null ? null : mostSerious(a.report.symptoms);
   }
 
   List<Widget> _exampleView(BuildContext context) {

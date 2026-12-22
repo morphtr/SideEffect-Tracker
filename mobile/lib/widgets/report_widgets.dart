@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../logic/alert_rules.dart';
+import '../models/diary_entry.dart';
 import '../models/report.dart';
+import 'body_map.dart';
 
 /// Colour and icon for each alert level (used on the report screen).
 class AlertStyle {
@@ -353,6 +355,108 @@ class EmptyStateCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(text, textAlign: TextAlign.center),
             if (action != null) ...[const SizedBox(height: 12), action!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// A small number + label box (report summary).
+class StatBox extends StatelessWidget {
+  const StatBox({super.key, required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(value,
+                style: TextStyle(
+                    fontSize: 24, fontWeight: FontWeight.w700, color: scheme.primary)),
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Week 6: bar chart of the intensity of the last 7 notes (oldest left).
+class IntensityChart extends StatelessWidget {
+  const IntensityChart({super.key, required this.entries});
+
+  final List<DiaryEntry> entries; // newest first
+
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = entries.where((e) => e.intensity != null).take(7).toList().reversed.toList();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Symptom intensity', style: Theme.of(context).textTheme.titleSmall),
+            Text('Last ${shown.length} notes (1-10)', style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 12),
+            if (shown.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: Text('Save notes with an intensity to see the chart.')),
+              )
+            else
+              SizedBox(
+                height: 150,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (final e in shown)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Text('${e.intensity}',
+                                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 2),
+                              Container(
+                                height: 100 * e.intensity! / 10,
+                                decoration: BoxDecoration(
+                                  color: intensityColor(e.intensity!),
+                                  borderRadius:
+                                      const BorderRadius.vertical(top: Radius.circular(6)),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text('${e.date.day} ${_months[e.date.month - 1]}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
