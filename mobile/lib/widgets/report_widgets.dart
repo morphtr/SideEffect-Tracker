@@ -446,38 +446,32 @@ class ReportSummary extends StatelessWidget {
   }
 }
 
-/// Fixed box under every report: where the data comes from, and the limits.
+/// Quiet footnote under every report: where the data comes from, and the
+/// limits. Neutral grey on purpose: in this app green means "common side
+/// effect", so the footnote must not look like a result.
 class ReportNote extends StatelessWidget {
   const ReportNote({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.tealSoft.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: AppColors.teal.withValues(alpha: 0.35)),
-      ),
-      child: Column(
+    final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            const Icon(Icons.verified_user, size: 18, color: AppColors.teal),
-            const SizedBox(width: 8),
-            Text('Sources', style: text.titleSmall),
-          ]),
-          const SizedBox(height: 8),
-          Text(
-              'SIDER 4.1 side-effect database, openFDA adverse-event reports, and Gemini AI '
-              '(reads your note).',
-              style: text.bodySmall),
-          const SizedBox(height: 8),
-          Text(
-            'For information only, not a diagnosis. Green does not mean harmless. Do not stop '
-            'or change a medicine without asking your doctor.',
-            style: text.bodySmall?.copyWith(color: AppColors.muted),
+          const Padding(
+            padding: EdgeInsets.only(top: 2),
+            child: Icon(Icons.info_outline, size: 16, color: AppColors.muted),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Data: SIDER 4.1 and openFDA; Gemini AI reads your note. '
+              'This is not a diagnosis: do not stop or change a medicine without asking '
+              'your doctor.',
+              style: small,
+            ),
           ),
         ],
       ),
