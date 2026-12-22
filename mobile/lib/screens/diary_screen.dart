@@ -8,8 +8,13 @@ import '../utils/date_format.dart';
 
 /// WEEK 3 — Diary screen: write a note, save it with the date,
 /// list past notes (stored on the phone for now).
+/// WEEK 6 — "Analyze" sends a note to the report screen, where it is
+/// checked by Gemini + the backend (see logic/note_analyzer.dart).
 class DiaryScreen extends StatefulWidget {
-  const DiaryScreen({super.key});
+  const DiaryScreen({super.key, this.onAnalyze});
+
+  /// Opens the report for a note (null = no Analyze button).
+  final ValueChanged<DiaryEntry>? onAnalyze;
 
   @override
   State<DiaryScreen> createState() => _DiaryScreenState();
@@ -88,7 +93,12 @@ class _DiaryScreenState extends State<DiaryScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Note saved')));
+      ..showSnackBar(SnackBar(
+        content: const Text('Note saved'),
+        action: widget.onAnalyze == null
+            ? null
+            : SnackBarAction(label: 'ANALYZE', onPressed: () => widget.onAnalyze!(entry)),
+      ));
   }
 
   void _deleteEntry(DiaryEntry entry) {
@@ -230,6 +240,17 @@ class _DiaryScreenState extends State<DiaryScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(entry.text),
+                    if (widget.onAnalyze != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+                          onPressed: () => widget.onAnalyze!(entry),
+                          icon: const Icon(Icons.auto_awesome, size: 18),
+                          label: const Text('Analyze'),
+                        ),
+                      ),
                   ],
                 ),
               ),

@@ -82,6 +82,8 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
+              FrequencyChart(info: info),
+              const SizedBox(height: 8),
               TextField(
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
@@ -163,6 +165,74 @@ class _Message extends StatelessWidget {
               const SizedBox(height: 12),
               OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Week 6: how the side effects of a medicine split into common / rare /
+/// frequency unknown (the same classes the alert rules use).
+class FrequencyChart extends StatelessWidget {
+  const FrequencyChart({super.key, required this.info});
+
+  final DrugInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = {for (final c in FrequencyClass.values) c: 0};
+    for (final e in info.sideEffects) {
+      final c = classifyFrequency(e.toMatch(info.matchedDrug));
+      counts[c] = counts[c]! + 1;
+    }
+    const colors = {
+      FrequencyClass.common: Color(0xFF2E7D32),
+      FrequencyClass.rare: Color(0xFFEF6C00),
+      FrequencyClass.unknown: Color(0xFF90A4AE),
+    };
+    const labels = {
+      FrequencyClass.common: 'Common (1%+)',
+      FrequencyClass.rare: 'Rare (< 1%)',
+      FrequencyClass.unknown: 'Frequency unknown',
+    };
+    final total = info.sideEffects.length;
+    if (total == 0) return const SizedBox.shrink();
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            for (final c in FrequencyClass.values)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    SizedBox(
+                        width: 130,
+                        child: Text(labels[c]!, style: Theme.of(context).textTheme.bodySmall)),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: counts[c]! / total,
+                          minHeight: 12,
+                          color: colors[c],
+                          backgroundColor: colors[c]!.withValues(alpha: 0.12),
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                        width: 44,
+                        child: Text('${counts[c]}',
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(fontWeight: FontWeight.w600))),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

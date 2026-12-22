@@ -3,8 +3,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sideeffect_tracker/main.dart';
+import 'package:sideeffect_tracker/services/auth_service.dart';
 
 import 'fake_backend.dart';
+
+/// A tall phone screen, so long screens fit without scrolling in tests.
+void tallScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1200, 4000);
+  tester.view.devicePixelRatio = 2.0;
+  addTearDown(tester.view.reset);
+}
+
+/// Taps a tab in the bottom navigation bar.
+Future<void> openTab(WidgetTester tester, String label) async {
+  await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+  await tester.pumpAndSettle();
+}
+
+/// Starts the app with a signed-in user and opens [tab].
+Future<void> startApp(WidgetTester tester, {bool offline = false, bool gemini = true,
+    String tab = 'Medicines'}) async {
+  tallScreen(tester);
+  await const AuthService().signUp('Test User', 'test@example.com', 'secret1');
+  await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: offline, gemini: gemini)));
+  await tester.pumpAndSettle();
+  if (tab != 'Home') await openTab(tester, tab);
+}
 
 /// Opens "Add medicine", types [name] and presses the dialog's button.
 Future<void> addMedicine(WidgetTester tester, String name, {String button = 'Add'}) async {
@@ -15,13 +39,108 @@ Future<void> addMedicine(WidgetTester tester, String name, {String button = 'Add
   await tester.pumpAndSettle();
 }
 
+/// Diary tab: writes and saves a note.
+Future<void> writeNote(WidgetTester tester, String text) async {
+  await openTab(tester, 'Diary');
+  await tester.enterText(find.byType(TextField), text);
+  await tester.pump();
+  await tester.tap(find.text('Save'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('Add and delete a medicine', (tester) async {
+  // ---------------- Sign-in ----------------
+
+  testWidgets('Sign up, sign out and sign in again', (tester) async {
+    tallScreen(tester);
     await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
     await tester.pumpAndSettle();
+    expect(find.text('SideEffect Tracker'), findsOneWidget);
 
+    // Create an account.
+    await tester.tap(find.text('Create account').first);
+    await tester.pumpAndSettle();
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'Mustafa Koçum');
+    await tester.enterText(fields.at(1), 'mustafa@example.com');
+    await tester.enterText(fields.at(2), 'secret1');
+    await tester.enterText(fields.at(3), 'secret1');
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mustafa'), findsOneWidget); // greeting on Home
+
+    // Sign out from the account menu.
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+
+    // Wrong password is refused, the right one works.
+    await tester.enterText(find.byType(TextFormField).at(0), 'mustafa@example.com');
+    await tester.enterText(find.byType(TextFormField).at(1), 'wrong12');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wrong e-mail or password.'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret1');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mustafa'), findsOneWidget);
+  });
+
+  testWidgets('Password is stored only as a hash', (tester) async {
+    await const AuthService().signUp('A B', 'a@b.com', 'secret1');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('users'), isNot(contains('secret1')));
+  });
+
+  testWidgets('Demo account signs in', (tester) async {
+    tallScreen(tester);
+    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use demo account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo'), findsOneWidget);
+  });
+
+  testWidgets('Each user has their own medicines', (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+    expect(find.text('Aspirin'), findsOneWidget);
+
+    await openTab(tester, 'Home');
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use demo account'));
+    await tester.pumpAndSettle();
+    await openTab(tester, 'Medicines');
+    expect(find.text('No medicines yet'), findsOneWidget);
+  });
+
+  // ---------------- Home ----------------
+
+  testWidgets('Home shows the counts and today\'s note', (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+    await writeNote(tester, 'I feel dizzy');
+    await openTab(tester, 'Home');
+
+    expect(find.text('Good morning,').evaluate().length +
+        find.text('Good afternoon,').evaluate().length +
+        find.text('Good evening,').evaluate().length, 1);
+    expect(find.text("Today's note is written"), findsOneWidget);
+    expect(find.text('1'), findsWidgets); // 1 medicine, 1 note, 1-day streak
+  });
+
+  // ---------------- Medicines (Weeks 2 and 5) ----------------
+
+  testWidgets('Add and delete a medicine', (tester) async {
+    await startApp(tester);
     expect(find.text('No medicines yet'), findsOneWidget);
 
     await addMedicine(tester, 'Aspirin');
@@ -34,8 +153,7 @@ void main() {
   });
 
   testWidgets('Duplicate medicine is rejected', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
-    await tester.pumpAndSettle();
+    await startApp(tester);
 
     await addMedicine(tester, 'Aspirin');
     await addMedicine(tester, 'aspirin');
@@ -49,25 +167,20 @@ void main() {
   });
 
   testWidgets('Week 5: spelling mistake is corrected by the backend', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
-    await tester.pumpAndSettle();
-
+    await startApp(tester);
     await addMedicine(tester, 'asprin');
     expect(find.text('Aspirin'), findsOneWidget);
   });
 
   testWidgets('Week 5: unknown drug is not added', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
-    await tester.pumpAndSettle();
-
+    await startApp(tester);
     await addMedicine(tester, 'Parol');
     expect(find.textContaining('Not found in the drug database'), findsOneWidget);
     expect(find.byType(AlertDialog), findsOneWidget); // dialog stays open
   });
 
   testWidgets('Week 5: server offline -> add anyway, marked as not checked', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: true)));
-    await tester.pumpAndSettle();
+    await startApp(tester, offline: true);
 
     await addMedicine(tester, 'Aspirin');
     expect(find.textContaining('Cannot reach the server'), findsOneWidget);
@@ -79,8 +192,7 @@ void main() {
   });
 
   testWidgets('Week 5: medicine details show real side effects', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
-    await tester.pumpAndSettle();
+    await startApp(tester);
 
     await addMedicine(tester, 'Aspirin');
     await tester.tap(find.text('Aspirin'));
@@ -96,12 +208,10 @@ void main() {
     expect(find.text('Dizziness'), findsOneWidget);
   });
 
-  testWidgets('Write and save a diary note', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
-    await tester.pumpAndSettle();
+  // ---------------- Diary (Week 3) ----------------
 
-    await tester.tap(find.text('Diary'));
-    await tester.pumpAndSettle();
+  testWidgets('Write and save a diary note', (tester) async {
+    await startApp(tester, tab: 'Diary');
     expect(find.text('Past notes (0)'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'I feel dizzy');
@@ -113,22 +223,70 @@ void main() {
     expect(find.text('I feel dizzy'), findsOneWidget);
   });
 
-  testWidgets('Report uses the medicines and only warns for a red flag', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi()));
+  // ---------------- Report: Week 6, the whole team's flow ----------------
+
+  testWidgets('Week 6: note -> Gemini -> SIDER -> report', (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+    await writeNote(tester, 'I feel dizzy and my skin is itchy');
+
+    await tester.tap(find.text('Analyze'));
     await tester.pumpAndSettle();
+
+    expect(find.textContaining('Analysed by Gemini AI'), findsOneWidget);
+    expect(find.text('Symptoms found by Gemini'), findsOneWidget);
+    expect(find.text('itchy skin'), findsOneWidget);
+    expect(find.text('Pruritus'), findsWidgets);
+    // Dizziness is "infrequent" for aspirin -> rare; no red flag.
+    expect(find.text('A rare side effect was found: tell your doctor or pharmacist.'),
+        findsOneWidget);
+    expect(find.text('See a doctor now'), findsNothing);
+    expect(find.text('openFDA: 1234 reports with aspirin'), findsOneWidget);
+  });
+
+  testWidgets('Week 6: a red flag in the note -> see a doctor', (tester) async {
+    await startApp(tester);
+    await addMedicine(tester, 'Aspirin');
+    await writeNote(tester, 'I had chest pain last night');
+
+    await openTab(tester, 'Report'); // newest note is analysed
+    expect(find.text('Warning sign found: please see a doctor today.'), findsOneWidget);
+    expect(find.text('See a doctor now'), findsOneWidget);
+  });
+
+  testWidgets('Week 6: without Gemini the app uses its offline word list', (tester) async {
+    await startApp(tester, gemini: false);
+    await addMedicine(tester, 'Aspirin');
+    await writeNote(tester, 'No headache today, but I feel dizzy.');
+
+    await tester.tap(find.text('Analyze'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Gemini is not available'), findsOneWidget);
+    expect(find.text('Dizziness'), findsWidgets);
+    expect(find.textContaining('Headache'), findsNothing); // "No headache" is skipped
+  });
+
+  testWidgets('Week 6: report asks for medicines first', (tester) async {
+    await startApp(tester);
+    await writeNote(tester, 'I feel dizzy');
+    await openTab(tester, 'Report');
+    expect(find.text('Add your medicines first'), findsOneWidget);
+  });
+
+  // ---------------- Report: Week 4 example ----------------
+
+  testWidgets('Example report uses the medicines and only warns for a red flag', (tester) async {
+    await startApp(tester);
     await addMedicine(tester, 'Aspirin');
 
-    await tester.tap(find.text('Report'));
-    await tester.pumpAndSettle();
+    await openTab(tester, 'Report'); // no notes yet -> example
     expect(find.text('Example note, your medicines'), findsOneWidget);
     expect(find.text('Medicines: aspirin'), findsOneWidget);
-    // Adding a medicine must NOT end in "see a doctor" (bug of the demo).
     expect(find.text('See a doctor now'), findsNothing);
-    // Dizziness is "infrequent" for aspirin in the fake backend -> rare.
     expect(find.text('A rare side effect was found: tell your doctor or pharmacist.'),
         findsOneWidget);
 
-    // The red-flag example is only shown when turned on.
     await tester.tap(find.text('Add a red-flag example (chest pain)'));
     await tester.pumpAndSettle();
     expect(find.text('Warning sign found: please see a doctor today.'), findsOneWidget);
@@ -139,12 +297,8 @@ void main() {
     expect(find.text('Alert rules'), findsWidgets);
   });
 
-  testWidgets('Report falls back to example data without a server', (tester) async {
-    await tester.pumpWidget(SideEffectTrackerApp(api: fakeApi(offline: true)));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Report'));
-    await tester.pumpAndSettle();
+  testWidgets('Example report falls back to example data without a server', (tester) async {
+    await startApp(tester, offline: true, tab: 'Report');
     expect(find.text('Example data (no server)'), findsOneWidget);
     expect(find.text('See a doctor now'), findsNothing);
     await tester.scrollUntilVisible(find.text('Common side effect'), 200,

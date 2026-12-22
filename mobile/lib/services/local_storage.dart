@@ -15,8 +15,12 @@ import '../models/medicine.dart';
 class LocalStorage {
   const LocalStorage();
 
-  static const _medicinesKey = 'medicines';
-  static const _diaryKey = 'diary_entries';
+  /// Each signed-in user has their own medicines and notes: the keys get
+  /// a prefix with the user's e-mail (set by AuthService at sign-in).
+  static String userPrefix = '';
+
+  static String get _medicinesKey => '${userPrefix}medicines';
+  static String get _diaryKey => '${userPrefix}diary_entries';
 
   Future<List<Medicine>> loadMedicines() async {
     final list = await _readList(_medicinesKey);
