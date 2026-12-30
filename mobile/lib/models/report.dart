@@ -74,12 +74,17 @@ class DrugMatch {
   final double? freqLower;
   final double? freqUpper;
 
+  /// Week 6: how many real-world reports openFDA has for this pair
+  /// (null = not asked, or openFDA could not be reached).
+  final int? openfdaReports;
+
   const DrugMatch({
     required this.drug,
     required this.known,
     this.frequency,
     this.freqLower,
     this.freqUpper,
+    this.openfdaReports,
   });
 
   factory DrugMatch.fromJson(Map<String, dynamic> json) => DrugMatch(
@@ -88,6 +93,7 @@ class DrugMatch {
         frequency: json['frequency'] as String?,
         freqLower: (json['freq_lower'] as num?)?.toDouble(),
         freqUpper: (json['freq_upper'] as num?)?.toDouble(),
+        openfdaReports: json['openfda_reports'] as int?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -96,5 +102,6 @@ class DrugMatch {
         'frequency': frequency,
         'freq_lower': freqLower,
         'freq_upper': freqUpper,
+        'openfda_reports': openfdaReports,
       };
 }
