@@ -3,6 +3,7 @@ SideEffect Tracker REST API (FastAPI)
 Author: Onur Ak (231701041)
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import sys
 from pathlib import Path
 
@@ -59,7 +60,7 @@ app = FastAPI(
         "finding Turkish brand equivalents, extracting symptoms with Gemini + RapidFuzz, "
         "and fetching real-world adverse-event counts from openFDA."
     ),
-    version="1.3.0",
+    version="1.3.1",
 )
 
 app.add_middleware(
@@ -69,6 +70,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def _attach_openfda_counts(items: list[dict], get_pair) -> None:
+    """Fetches openFDA adverse-event counts concurrently and deduplicates identical pairs."""
+    if not items:
+        return
+    unique_pairs = list(dict.fromkeys(get_pair(item) for item in items))
+    if len(unique_pairs) == 1:
+        drug, se = unique_pairs[0]
+        counts = {(drug, se): get_adverse_event_count(drug, se)}
+    else:
+        max_workers = min(8, len(unique_pairs))
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_map = {
+                executor.submit(get_adverse_event_count, drug, se): (drug, se)
+                for drug, se in unique_pairs
+            }
+            counts = {pair: fut.result() for fut, pair in future_map.items()}
+
+    for item in items:
+        item["openfda_reports"] = counts[get_pair(item)]
 
 
 class SideEffectCheckRequest(BaseModel):
@@ -138,7 +160,7 @@ class PreCheckDrugRequest(BaseModel):
             "example": {
                 "candidate_drug": "Nurofen",
                 "current_medicines": ["Coumadin", "Parol"],
-                "allergies": ["penisilin"],
+                "allergies": ["penicillin allergy"],
                 "chronic_conditions": ["astım", "mide ülseri"],
             }
         }
@@ -182,7 +204,7 @@ def read_drug_side_effects(
     limit: int | None = Query(default=None, ge=1, description="Optional max number of results"),
     include_fda: bool = Query(
         default=False,
-        description="If true, attaches openFDA adverse-event counts (recommended with a small limit).",
+        description="If true, attaches openFDA adverse-event counts concurrently (recommended with a small limit).",
     ),
 ):
     """Returns known side effects for a drug (handles TR brands, upper/lower case, and small typos)."""
@@ -198,11 +220,11 @@ def read_drug_side_effects(
         data["side_effects"] = data["side_effects"][:limit]
 
     if include_fda:
-        for item in data["side_effects"]:
-            item["openfda_reports"] = get_adverse_event_count(
-                data["matched_drug"],
-                item["side_effect"],
-            )
+        matched_drug = data["matched_drug"]
+        _attach_openfda_counts(
+            data["side_effects"],
+            lambda item: (matched_drug, item["side_effect"]),
+        )
 
     return data
 
@@ -236,15 +258,14 @@ def read_side_effect_terms():
 def check_side_effects(payload: SideEffectCheckRequest):
     """
     Takes a list of medicines and symptoms, returns which symptoms are known
-    side effects along with SIDER/OnSIDES frequency, source, and openFDA counts.
+    side effects along with SIDER/OnSIDES frequency, source, and concurrent openFDA counts.
     """
     result = match_symptoms_for_medicines(payload.medicines, payload.symptoms)
 
-    for match in result["matches"]:
-        match["openfda_reports"] = get_adverse_event_count(
-            match["medicine"],
-            match["side_effect"],
-        )
+    _attach_openfda_counts(
+        result["matches"],
+        lambda match: (match["medicine"], match["side_effect"]),
+    )
 
     return {
         "medicines_checked": result["medicines_checked"],
@@ -259,7 +280,7 @@ def analyze_diary_note(payload: AnalyzeNoteRequest):
     """
     End-to-end endpoint: extracts symptoms from a free-text diary note (Gemini),
     maps them to standardized MedDRA terms (RapidFuzz + aliases), and checks
-    them against the user's medicines (SIDER 4.1 + OnSIDES v3.1.1 + openFDA).
+    them against the user's medicines (SIDER 4.1 + OnSIDES v3.1.1 + concurrent openFDA).
     """
     try:
         extracted_symptoms = extract_symptoms(payload.note)
@@ -269,7 +290,6 @@ def analyze_diary_note(payload: AnalyzeNoteRequest):
             detail=f"Symptom extraction failed: {exc}",
         ) from exc
 
-    # Skip DB and openFDA calls when no symptoms are detected
     if not extracted_symptoms:
         return {
             "note": payload.note,
@@ -306,11 +326,10 @@ def analyze_diary_note(payload: AnalyzeNoteRequest):
 
     result = match_symptoms_for_medicines(payload.medicines, standardized_terms)
 
-    for match in result["matches"]:
-        match["openfda_reports"] = get_adverse_event_count(
-            match["medicine"],
-            match["side_effect"],
-        )
+    _attach_openfda_counts(
+        result["matches"],
+        lambda match: (match["medicine"], match["side_effect"]),
+    )
 
     unmatched_all = list(
         dict.fromkeys(unmapped_symptoms + result["unmatched_symptoms"])

@@ -270,3 +270,53 @@ def test_pre_check_drug_low_risk_and_not_found():
 
     res_404 = client.post("/pre-check-drug", json={"candidate_drug": "definitelynotadrug999"})
     assert res_404.status_code == 404
+def test_pre_check_drug_nsaid_cross_reactivity_and_allergy_phrases():
+    clean_label = {
+        "found": True,
+        "boxed_warning": "",
+        "contraindications": "",
+        "warnings": "",
+        "drug_interactions": "",
+    }
+    with patch("backend.openfda_helper.get_drug_label_safety", return_value=clean_label):
+        # 1. Aspirin allergy + Nurofen (both NSAID) -> high
+        res_nsaid = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Nurofen",
+                "current_medicines": [],
+                "allergies": ["Aspirin"],
+                "chronic_conditions": [],
+            },
+        )
+        # 2. "penicillin allergy" phrase + Augmentin -> high
+        res_pen = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Augmentin",
+                "current_medicines": [],
+                "allergies": ["penicillin allergy"],
+                "chronic_conditions": [],
+            },
+        )
+        # 3. Aspirin allergy + Parol (not NSAID) -> low (no false positive)
+        res_safe = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Parol",
+                "current_medicines": [],
+                "allergies": ["Aspirin"],
+                "chronic_conditions": [],
+            },
+        )
+
+    assert res_nsaid.status_code == 200
+    assert res_nsaid.json()["risk_level"] == "high"
+    assert len(res_nsaid.json()["allergy_warnings"]) == 1
+
+    assert res_pen.status_code == 200
+    assert res_pen.json()["risk_level"] == "high"
+    assert len(res_pen.json()["allergy_warnings"]) == 1
+
+    assert res_safe.status_code == 200
+    assert res_safe.json()["risk_level"] == "low"

@@ -3,17 +3,57 @@ openFDA Adverse-Event & Drug Label Safety Helper
 Author: Onur Ak (231701041)
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import re
+import threading
 import requests
 
 OPENFDA_URL = "https://api.fda.gov/drug/event.json"
 OPENFDA_LABEL_URL = "https://api.fda.gov/drug/label.json"
 
+_thread_local = threading.local()
+
+
+def _get_session() -> requests.Session:
+    """Returns a thread-local requests.Session to reuse HTTPS connections safely across workers."""
+    session = getattr(_thread_local, "session", None)
+    if session is None:
+        session = requests.Session()
+        _thread_local.session = session
+    return session
+
+
+def _norm_text(text: str) -> str:
+    """Normalizes Turkish/English casing safely (handles dotted/dotless İ/I/ı)."""
+    return re.sub(
+        r"\s+",
+        " ",
+        text.strip()
+        .replace("İ", "i")
+        .replace("I", "i")
+        .replace("ı", "i")
+        .lower()
+        .replace("\u0307", ""),
+    )
+
+
+def _strip_allergy_noise(text_norm: str) -> str:
+    """Strips filler phrases like 'allergy', 'alerjisi', 'allergic to' from an allergy string."""
+    cleaned = re.sub(
+        r"\b(allergic to|allergy|allergic|intolerance|sensitivity|alerjim var|alerjisi|alerjim|alerji|duyarlılığı|duyarliligi|duyarlılık|duyarlilik)\b",
+        " ",
+        text_norm,
+    )
+    cleaned = re.sub(r"[^a-z0-9çğıöşü\s-]", " ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 # Maps common TR/EN chronic condition inputs to FDA label search terms
 CONDITION_SYNONYMS: dict[str, list[str]] = {
     "asthma": ["asthma", "bronchospasm"],
     "astım": ["asthma", "bronchospasm"],
+    "astim": ["asthma", "bronchospasm"],
     "ulcer": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
     "mide ülseri": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
     "ülser": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
@@ -62,14 +102,54 @@ DRUG_CLASSES: dict[str, set[str]] = {
     "fluoroquinolone": {"ciprofloxacin", "levofloxacin", "moxifloxacin"},
 }
 
+# Only clinically cross-reactive classes trigger class-based allergy warnings
+# (e.g., Aspirin allergy -> NSAID cross-reactivity with Ibuprofen, NOT Clopidogrel)
+CROSS_REACTIVE_ALLERGY_CLASSES: set[str] = {
+    "nsaid",
+    "penicillin",
+    "corticosteroid",
+    "macrolide",
+    "fluoroquinolone",
+}
+
 ALLERGY_CLASS_ALIASES: dict[str, str] = {
     "penisilin": "penicillin",
     "penicillin": "penicillin",
+    "amoksisilin": "penicillin",
+    "augmentin": "penicillin",
+    "klamoks": "penicillin",
+    "amoklavin": "penicillin",
+    "largopen": "penicillin",
     "nsaid": "nsaid",
     "nsaids": "nsaid",
+    "nonsteroidal": "nsaid",
     "ağrı kesici": "nsaid",
+    "agri kesici": "nsaid",
+    "asetilsalisilik": "nsaid",
+    "acetylsalicylic": "nsaid",
+    "nurofen": "nsaid",
+    "advil": "nsaid",
+    "dolven": "nsaid",
+    "brufen": "nsaid",
+    "ibufen": "nsaid",
+    "ibucold": "nsaid",
+    "coraspin": "nsaid",
+    "ecopirin": "nsaid",
+    "majezik": "nsaid",
+    "apranax": "nsaid",
+    "naproksen": "nsaid",
+    "voltaren": "nsaid",
+    "diklofenak": "nsaid",
+    "dikloron": "nsaid",
+    "etol": "nsaid",
     "steroid": "corticosteroid",
     "kortizon": "corticosteroid",
+    "prednol": "corticosteroid",
+    "makrolid": "macrolide",
+    "macrolide": "macrolide",
+    "kinolon": "fluoroquinolone",
+    "fluoroquinolone": "fluoroquinolone",
+    "cipro": "fluoroquinolone",
 }
 
 CLASS_INTERACTION_KEYWORDS: dict[str, list[str]] = {
@@ -108,7 +188,7 @@ def get_adverse_event_count(drug_name: str, side_effect: str, timeout: int = 5) 
     )
 
     try:
-        response = requests.get(
+        response = _get_session().get(
             OPENFDA_URL,
             params={"search": search_query, "limit": 1},
             timeout=timeout,
@@ -146,13 +226,13 @@ def _fetch_label_cached(drug_lower: str, timeout: int = 6) -> tuple | None:
 
     queries = [
         f'openfda.generic_name:"{cleaned}"',
-        f'openfda.substance_name:"{cleaned}"',
-        f'openfda.brand_name:"{cleaned}"',
+        f'openfda.substance_name:"{cleaned}" OR openfda.brand_name:"{cleaned}"',
     ]
 
+    session = _get_session()
     for query in queries:
         try:
-            response = requests.get(
+            response = session.get(
                 OPENFDA_LABEL_URL,
                 params={"search": query, "limit": 1},
                 timeout=timeout,
@@ -206,8 +286,28 @@ def _extract_snippet(text: str, keyword: str, window: int = 120) -> str:
 
 
 def _get_drug_classes(ingredient: str) -> set[str]:
-    low = ingredient.strip().lower()
+    low = _norm_text(ingredient)
     return {cls for cls, members in DRUG_CLASSES.items() if low in members}
+
+
+def _extract_allergy_classes(allergy_norm: str) -> set[str]:
+    """
+    Infers cross-reactive drug classes from an allergy phrase such as
+    'Aspirin', 'penicillin allergy', 'Penisilin alerjisi', or 'NSAID allergy'.
+    """
+    matched_classes: set[str] = set()
+
+    for alias, cls in ALLERGY_CLASS_ALIASES.items():
+        if cls in CROSS_REACTIVE_ALLERGY_CLASSES and re.search(rf"\b{re.escape(alias)}\b", allergy_norm):
+            matched_classes.add(cls)
+
+    for cls in CROSS_REACTIVE_ALLERGY_CLASSES:
+        for member in DRUG_CLASSES.get(cls, set()):
+            if re.search(rf"\b{re.escape(member)}\b", allergy_norm):
+                matched_classes.add(cls)
+                break
+
+    return matched_classes
 
 
 def check_drug_safety_before_taking(
@@ -225,54 +325,80 @@ def check_drug_safety_before_taking(
     allergy_warnings: list[dict] = []
     condition_warnings: list[dict] = []
     interaction_warnings: list[dict] = []
-    label_checked_count = 0
     label_available = False
 
     clean_allergies = [a.strip() for a in allergies if a and a.strip()]
     clean_conditions = [c.strip() for c in chronic_conditions if c and c.strip()]
+    unique_ingredients = list(dict.fromkeys(ing.strip() for ing in candidate_ingredients if ing and ing.strip()))
 
-    for ingredient in candidate_ingredients:
-        ing_lower = ingredient.strip().lower()
+    # Fetch FDA labels concurrently when checking multi-ingredient combination drugs
+    labels_by_ing: dict[str, dict | None] = {}
+    if len(unique_ingredients) == 1:
+        ing0 = unique_ingredients[0].lower()
+        labels_by_ing[ing0] = get_drug_label_safety(ing0, timeout=timeout)
+    elif len(unique_ingredients) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(unique_ingredients))) as executor:
+            futures = {
+                executor.submit(get_drug_label_safety, ing.lower(), timeout): ing.lower()
+                for ing in unique_ingredients
+            }
+            for fut, ing_key in futures.items():
+                labels_by_ing[ing_key] = fut.result()
+
+    for ingredient in unique_ingredients:
+        ing_lower = _norm_text(ingredient)
         ing_classes = _get_drug_classes(ing_lower)
+        ing_cross_classes = ing_classes & CROSS_REACTIVE_ALLERGY_CLASSES
 
-        # 1. Allergy check (direct match + class cross-reactivity)
+        # 1. Allergy check (direct match + phrase normalization + drug-class cross-reactivity)
         for allergy in clean_allergies:
-            al_lower = allergy.lower()
-            mapped_class = ALLERGY_CLASS_ALIASES.get(al_lower)
-            if al_lower in ing_lower or ing_lower in al_lower:
+            al_norm = _norm_text(allergy)
+            al_core = _strip_allergy_noise(al_norm)
+
+            direct_match = (
+                bool(re.search(rf"\b{re.escape(ing_lower)}\b", al_norm))
+                or (len(al_core) >= 3 and (al_core == ing_lower or al_core in ing_lower))
+            )
+
+            if direct_match:
                 allergy_warnings.append({
                     "severity": "high",
                     "ingredient": ingredient,
                     "allergy": allergy,
-                    "message": f"Your profile lists an allergy to '{allergy}', which directly matches '{ingredient}'.",
+                    "message": f"Your profile lists an allergy ('{allergy}') that directly matches '{ingredient}'.",
                     "source": "Profile Safety Rule",
                 })
-            elif mapped_class and mapped_class in ing_classes:
+                continue
+
+            allergy_classes = _extract_allergy_classes(al_norm)
+            shared_classes = allergy_classes & ing_cross_classes
+            if shared_classes:
+                cls_label = ", ".join(sorted(c.upper() for c in shared_classes))
                 allergy_warnings.append({
                     "severity": "high",
                     "ingredient": ingredient,
                     "allergy": allergy,
-                    "message": f"'{ingredient}' belongs to the {mapped_class.upper()} drug class linked to your '{allergy}' allergy.",
+                    "message": (
+                        f"Your listed allergy ('{allergy}') is linked to the {cls_label} drug class, "
+                        f"which includes '{ingredient}' (risk of cross-reactivity)."
+                    ),
                     "source": "Profile Safety Rule",
                 })
 
-        # Fetch official openFDA drug label
-        label = get_drug_label_safety(ing_lower, timeout=timeout)
+        label = labels_by_ing.get(ingredient.lower())
         if label and label["found"]:
             label_available = True
-            label_checked_count += 1
 
         # 2. Chronic condition check against FDA Contraindications / Warnings
         if label and label["found"]:
             for condition in clean_conditions:
-                cond_lower = condition.lower()
+                cond_lower = _norm_text(condition)
                 keywords = CONDITION_SYNONYMS.get(cond_lower, [cond_lower])
 
                 matched_section = None
                 matched_kw = None
                 matched_text = ""
 
-                # Check high-severity sections first (contraindications / do_not_use / boxed_warning)
                 high_text = f"{label['boxed_warning']} {label['contraindications']}".strip()
                 for kw in keywords:
                     if re.search(rf"\b{re.escape(kw)}", high_text, flags=re.IGNORECASE):
@@ -305,11 +431,10 @@ def check_drug_safety_before_taking(
         # 3. Drug-drug interaction check (current medicines vs candidate)
         for cur in current_medicines:
             cur_input = cur["query"]
-            cur_ing = (cur.get("resolved_ingredient") or cur_input).strip().lower()
+            cur_ing = _norm_text(cur.get("resolved_ingredient") or cur_input)
             if not cur_ing:
                 continue
 
-            # Duplicate active ingredient check (e.g., taking Ibucold C + Nurofen)
             if cur_ing == ing_lower:
                 interaction_warnings.append({
                     "severity": "high",
@@ -343,7 +468,6 @@ def check_drug_safety_before_taking(
                         matched_via_label = True
                         break
 
-            # Fallback class-pair rules (works even when offline or if label uses different phrasing)
             if not matched_via_label:
                 for c1 in ing_classes:
                     for c2 in cur_classes:
