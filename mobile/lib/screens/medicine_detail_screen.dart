@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/symptom_presets.dart';
+import '../data/turkish_names.dart';
 import '../logic/alert_rules.dart';
 import '../logic/watch_list.dart';
 import '../models/drug_info.dart';
+import '../models/drug_safety.dart';
 import '../models/medicine.dart';
 import '../services/api_client.dart';
 import '../utils/date_format.dart';
@@ -29,12 +31,16 @@ class MedicineDetailScreen extends StatefulWidget {
 
 class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
   late Future<DrugInfo?> _future;
+  Equivalents? _brands; // stays null if the server has no answer
   String _filter = '';
 
   @override
   void initState() {
     super.initState();
     _future = widget.api.getDrug(widget.medicine.apiName); // all side effects
+    widget.api.getEquivalents(widget.medicine.name).then((e) {
+      if (mounted) setState(() => _brands = e);
+    }, onError: (_) {});
   }
 
   void _retry() => setState(() {
@@ -95,6 +101,8 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
         _MedicineHeader(medicine: widget.medicine),
         const SizedBox(height: 16),
         _watchCard(context, info),
+        const SizedBox(height: 12),
+        _turkeyCard(context, info),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -214,6 +222,37 @@ extension on _MedicineDetailScreenState {
           ],
         ],
       ),
+    );
+  }
+
+  /// "In Turkey": the Turkish ingredient name and brands sold there.
+  Widget _turkeyCard(BuildContext context, DrugInfo info) {
+    final text = Theme.of(context).textTheme;
+    final ingredients = _brands?.ingredients ?? [info.matchedDrug];
+    final brands = [for (final b in _brands?.exact ?? const <BrandInfo>[]) b.brand];
+    Widget line(String label, String value) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '$label: ', style: const TextStyle(color: AppColors.muted)),
+              TextSpan(text: value),
+            ]),
+            style: text.bodySmall,
+          ),
+        );
+    return AppPanel(
+      key: const ValueKey('turkey-card'),
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.translate, size: 20, color: AppColors.teal),
+          const SizedBox(width: 10),
+          Expanded(child: Text('In Turkey', style: text.titleMedium)),
+        ]),
+        const SizedBox(height: 4),
+        line('Turkish name', ingredients.map((i) => turkishName(i) ?? i).join(', ')),
+        if (brands.isNotEmpty) line('Brands', brands.join(', ')),
+      ]),
     );
   }
 

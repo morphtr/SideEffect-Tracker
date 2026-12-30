@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/turkish_names.dart';
 import '../logic/pre_check.dart';
 import '../models/drug_safety.dart';
 import '../models/medicine.dart';
@@ -152,6 +153,10 @@ class _PreCheckScreenState extends State<PreCheckScreen> {
                 ),
                 const SizedBox(height: 20),
                 if (result != null) ...[
+                  if (result.corrected) ...[
+                    _corrected(context, result),
+                    const SizedBox(height: 12)
+                  ],
                   _summary(context, result),
                   const SizedBox(height: 12),
                   for (final w in _unique(result.warnings)) _warning(context, w),
@@ -193,6 +198,26 @@ class _PreCheckScreenState extends State<PreCheckScreen> {
             : '${w.kind}|${w.subject}|${w.ingredient}'))
           w,
     ];
+  }
+
+  /// A similar name was checked: say it before the answer.
+  Widget _corrected(BuildContext context, DrugCheck r) {
+    final text = Theme.of(context).textTheme;
+    return AppPanel(
+      key: const ValueKey('corrected'),
+      color: AppColors.rareSoft,
+      padding: const EdgeInsets.all(14),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.spellcheck, size: 20, color: AppColors.rare),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+              'You typed "${r.query}". It was not found, so "${r.name}" was checked. If that is '
+              'not your medicine, do not use this answer.',
+              style: text.bodySmall),
+        ),
+      ]),
+    );
   }
 
   Widget _summary(BuildContext context, DrugCheck r) {
@@ -249,6 +274,9 @@ class _PreCheckScreenState extends State<PreCheckScreen> {
                     ? r.name
                     : '${r.name} ($ingredients)',
                 style: text.titleSmall),
+            if (r.ingredients.any((i) => turkishNameBeside(i, i) != null))
+              Text('In Turkish: ${r.ingredients.map((i) => turkishName(i) ?? i).join(', ')}',
+                  style: text.bodySmall?.copyWith(color: AppColors.muted)),
             const SizedBox(height: 6),
             Text(
                 _alreadyTaken

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../data/turkish_names.dart';
 import '../models/drug_info.dart';
 import '../models/drug_safety.dart';
 
@@ -58,7 +59,8 @@ class ApiClient {
   /// Returns null if the drug is not in the SIDER database (404).
   /// [limit] = how many side effects to download (null = all).
   Future<DrugInfo?> getDrug(String name, {int? limit}) async {
-    final uri = Uri.parse('$baseUrl/drugs/${Uri.encodeComponent(name.trim())}/side-effects')
+    if (isMissingFromDatabase(name)) return null;
+    final uri = Uri.parse('$baseUrl/drugs/${Uri.encodeComponent(databaseName(name))}/side-effects')
         .replace(queryParameters: limit == null ? null : {'limit': '$limit'});
 
     final http.Response response;
@@ -95,15 +97,20 @@ class ApiClient {
     required List<String> allergies,
     required List<String> conditions,
   }) async {
+    if (isMissingFromDatabase(drug)) return null;
+    // What is sent -> what the user wrote, for the answer.
+    final written = {
+      for (final n in [...allergies, ...medicines, drug]) databaseName(n): n.trim(),
+    };
     final http.Response response;
     try {
       response = await _client
           .post(Uri.parse('$baseUrl/pre-check-drug'),
               headers: {'Content-Type': 'application/json'},
               body: jsonEncode({
-                'candidate_drug': drug,
-                'current_medicines': medicines,
-                'allergies': allergies,
+                'candidate_drug': databaseName(drug),
+                'current_medicines': [for (final m in medicines) databaseName(m)],
+                'allergies': [for (final a in allergies) databaseName(a)],
                 'chronic_conditions': conditions,
               }))
           .timeout(_analyzeTimeout);
@@ -112,24 +119,26 @@ class ApiClient {
     }
     if (response.statusCode == 404) return null;
     if (response.statusCode != 200) throw ApiException('Server error ${response.statusCode}.');
-    return DrugCheck.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+    return DrugCheck.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+        typed: drug.trim(), written: written);
   }
 
   /// GET /drugs/{name}/equivalents: brands with the same active ingredient.
   /// Returns null if the medicine is not known (404).
   Future<Equivalents?> getEquivalents(String name) async {
+    if (isMissingFromDatabase(name)) return null;
     final http.Response response;
     try {
       response = await _client
-          .get(Uri.parse('$baseUrl/drugs/${Uri.encodeComponent(name.trim())}/equivalents'))
+          .get(Uri.parse('$baseUrl/drugs/${Uri.encodeComponent(databaseName(name))}/equivalents'))
           .timeout(_timeout);
     } catch (_) {
       throw ApiException('Cannot reach the server ($baseUrl).');
     }
     if (response.statusCode == 404) return null;
     if (response.statusCode != 200) throw ApiException('Server error ${response.statusCode}.');
-    return Equivalents.fromJson(
-        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+    return Equivalents.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>)
+        .withExtraBrands(except: name);
   }
 
   Future<Map<String, dynamic>> _postJson(String path, Map<String, dynamic> body,

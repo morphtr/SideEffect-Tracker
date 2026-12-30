@@ -3,8 +3,10 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/symptom_presets.dart';
+import '../data/turkish_names.dart';
 import '../logic/alert_rules.dart';
 import '../models/diary_entry.dart';
+import '../models/drug_info.dart';
 import '../models/report.dart';
 import '../services/auth_service.dart';
 import '../models/medicine.dart';
@@ -227,6 +229,12 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
       if (!mounted) return;
       if (info == null) {
         _showMessage('"${m.name}" is not in the drug database.');
+        return;
+      }
+      // A similar name can be another medicine: the user must decide.
+      if (info.typoCorrected) {
+        _showMessage('"${m.name}" was not found. Did you mean ${info.matchedDrug}? '
+            'Use Edit to correct the name.');
         return;
       }
       _putInList(m.copyWith(matchedDrug: info.matchedDrug, sideEffectCount: info.count));
@@ -497,6 +505,9 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(m.name, style: text.titleMedium),
+                    if (turkishNameBeside(m.name, m.matchedDrug) case final tr?)
+                      Text('In Turkish: $tr',
+                          style: text.bodySmall?.copyWith(color: AppColors.muted)),
                     if (dose != null)
                       Text(dose, style: text.bodySmall?.copyWith(color: AppColors.muted)),
                     if (m.time != null)
@@ -583,6 +594,7 @@ class _MedicineDialogState extends State<MedicineDialog> {
 
   bool _checking = false; // waiting for the server
   bool _offline = false; // server not reachable -> allow "Save anyway"
+  DrugInfo? _suggestion; // a similar name was found: ask "did you mean ...?"
   String? _serverError; // e.g. "not found in the drug database"
 
   bool get _editing => widget.medicine != null;
@@ -648,11 +660,20 @@ class _MedicineDialogState extends State<MedicineDialog> {
     if (picked != null) setState(() => _startDate = picked);
   }
 
+  static String _capital(String s) => s[0].toUpperCase() + s.substring(1);
+
   Future<void> _submit() async {
     setState(() => _serverError = null);
     if (!_formKey.currentState!.validate()) return;
     final typed = _nameCtrl.text.trim();
     final old = widget.medicine;
+
+    // "Yes, add": the user accepted the similar name.
+    if (_suggestion case final info?) {
+      Navigator.of(context).pop(
+          _result(_capital(info.matchedDrug), matchedDrug: info.matchedDrug, count: info.count));
+      return;
+    }
 
     // Editing without changing the name: no need to ask the server again.
     if (old != null && typed.toLowerCase() == old.name.toLowerCase()) {
@@ -677,12 +698,12 @@ class _MedicineDialogState extends State<MedicineDialog> {
             'type the active ingredient on the box.';
       } else if (widget.existingNames.contains(info.matchedDrug.toLowerCase())) {
         _serverError = 'Already in your list (as ${info.matchedDrug})';
+      } else if (info.typoCorrected) {
+        // The server found a similar name. It can be a spelling mistake or a
+        // different medicine, so it is never added without asking.
+        _suggestion = info;
       } else {
-        // Spelling mistake fixed by the server: show the correct name.
-        final name = info.typoCorrected
-            ? info.matchedDrug[0].toUpperCase() + info.matchedDrug.substring(1)
-            : typed;
-        Navigator.of(context).pop(_result(name, matchedDrug: info.matchedDrug, count: info.count));
+        Navigator.of(context).pop(_result(typed, matchedDrug: info.matchedDrug, count: info.count));
         return;
       }
       setState(() => _checking = false);
@@ -717,6 +738,9 @@ class _MedicineDialogState extends State<MedicineDialog> {
                   errorMaxLines: 3, // long server messages must not be cut
                 ),
                 validator: _validateName,
+                onChanged: (_) {
+                  if (_suggestion != null) setState(() => _suggestion = null);
+                },
                 textInputAction: TextInputAction.next,
               ),
               const SizedBox(height: 12),
@@ -743,6 +767,14 @@ class _MedicineDialogState extends State<MedicineDialog> {
                     ? 'Start date (optional)'
                     : 'Started ${formatDate(_startDate!)}'),
               ),
+              if (_suggestion case final info?) ...[
+                const SizedBox(height: 16),
+                Text(
+                  '"${_nameCtrl.text.trim()}" was not found. Did you mean '
+                  '${_capital(info.matchedDrug)}? Check the name on the box.',
+                  style: const TextStyle(color: AppColors.rare),
+                ),
+              ],
               if (_offline) ...[
                 const SizedBox(height: 16),
                 Text(
@@ -768,7 +800,11 @@ class _MedicineDialogState extends State<MedicineDialog> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(_offline ? 'Save anyway' : (_editing ? 'Save' : 'Add')),
+              : Text(_suggestion != null
+                  ? 'Yes, ${_editing ? 'save' : 'add'}'
+                  : _offline
+                      ? 'Save anyway'
+                      : (_editing ? 'Save' : 'Add')),
         ),
       ],
     );

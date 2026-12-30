@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sideeffect_tracker/main.dart';
 import 'package:sideeffect_tracker/data/symptom_presets.dart';
+import 'package:sideeffect_tracker/data/turkish_names.dart';
 import 'package:sideeffect_tracker/logic/health_report.dart';
 import 'package:sideeffect_tracker/logic/note_analyzer.dart';
 import 'package:sideeffect_tracker/logic/symptom_history.dart';
@@ -248,7 +249,13 @@ void main() {
   testWidgets('Week 5: spelling mistake is corrected by the backend', (tester) async {
     await startApp(tester);
     await addMedicine(tester, 'asprin');
-    expect(find.text('Aspirin'), findsWidgets);
+    // A similar name can be another medicine: ask first.
+    expect(find.textContaining('Did you mean Aspirin?'), findsOneWidget);
+    expect(await const LocalStorage().loadMedicines(), isEmpty);
+    await tester.tap(find.text('Yes, add'));
+    await tester.pumpAndSettle();
+    expect((await const LocalStorage().loadMedicines()).single.name, 'Aspirin');
+    expect(find.text('In Turkish: asetilsalisilik asit'), findsOneWidget);
   });
 
   testWidgets('Week 5: unknown drug is not added', (tester) async {
@@ -640,6 +647,32 @@ void main() {
     final other = tester.getTopLeft(find.text('Not the same medicine')).dy;
     expect(tester.getTopLeft(find.text('Advil')).dy, lessThan(other));
     expect(tester.getTopLeft(find.text('Ibucold C')).dy, greaterThan(other));
+  });
+
+  test('Turkish names and brands become database names', () {
+    expect(databaseName('PARASETAMOL'), 'acetaminophen');
+    expect(databaseName('varfarİn'), 'warfarin');
+    expect(databaseName('Claritin'), 'loratadine'); // not carnitine
+    expect(databaseName('Nurofen'), 'Nurofen'); // the backend knows it
+    expect(turkishName('Aspirin'), 'asetilsalisilik asit');
+    expect(turkishNameBeside('Ibuprofen', 'ibuprofen'), isNull);
+    expect(isMissingFromDatabase('Novalgin'), isTrue); // not methimazole
+  });
+
+  test('Answers keep the names the user wrote', () async {
+    Map<String, dynamic>? sent;
+    final r = await fakeApi(onPreCheck: (b) => sent = b).preCheckDrug('Nurofen',
+        medicines: ['Xarelto'], allergies: ['Parasetamol'], conditions: []);
+    expect(sent!['current_medicines'], ['rivaroxaban']);
+    expect(sent!['allergies'], ['acetaminophen']);
+    expect(r!.warnings.single.subject, 'Xarelto');
+  });
+
+  testWidgets('Ask before you take: a similar name is shown before the answer', (tester) async {
+    await startApp(tester);
+    await askBeforeTaking(tester, 'parrol');
+    expect(find.textContaining('You typed "parrol"'), findsOneWidget);
+    expect(find.textContaining('do not use this answer'), findsOneWidget);
   });
 
   test('An ingredient allergy matches a brand name', () {
