@@ -1,0 +1,121 @@
+{
+  "metadata": {
+    "description": "Common Turkish brand-name medicines mapped to international active ingredients for SideEffect Tracker.",
+    "disclaimer": "Educational reference only. Combination medicines are NOT exact equivalents to single-ingredient drugs. Always consult a doctor or pharmacist before switching medicines."
+  },
+  "ingredient_aliases": {
+    "paracetamol": "acetaminophen",
+    "parasetamol": "acetaminophen",
+    "asetaminofen": "acetaminophen",
+    "asetilsalisilik asit": "aspirin",
+    "acetylsalicylic acid": "aspirin",
+    "albuterol": "salbutamol",
+    "diklofenak": "diclofenac",
+    "naproksen": "naproxen",
+    "amoksisilin": "amoxicillin",
+    "siprofloksasin": "ciprofloxacin",
+    "azitromisin": "azithromycin",
+    "klaritromisin": "clarithromycin",
+    "setirizin": "cetirizine",
+    "pantoprazol": "pantoprazole",
+    "lansoprazol": "lansoprazole",
+    "esomeprazol": "esomeprazole",
+    "omeprazol": "omeprazole",
+    "sertralin": "sertraline",
+    "fluoksetin": "fluoxetine",
+    "doksisiklin": "doxycycline"
+  },
+  "brands": [
+    { "brand": "Nurofen", "primary_ingredient": "ibuprofen", "ingredients": ["ibuprofen"], "is_combination": false, "category": "Pain / Fever (NSAID)" },
+    { "brand": "Advil", "primary_ingredient": "ibuprofen", "ingredients": ["ibuprofen"], "is_combination": false, "category": "Pain / Fever (NSAID)" },
+    { "brand": "Dolven", "primary_ingredient": "ibuprofen", "ingredients": ["ibuprofen"], "is_combination": false, "category": "Pain / Fever (NSAID)" },
+    { "brand": "Brufen", "primary_ingredient": "ibuprofen", "ingredients": ["ibuprofen"], "is_combination": false, "category": "Pain / Fever (NSAID)" },
+    { "brand": "İbufen", "primary_ingredient": "ibuprofen", "ingredients": ["ibuprofen"], "is_combination": false, "category": "Pain / Fever (NSAID)" },
+    { "brand": "İbucold C", "primary_ingredient": "ibuprofen", "ingredients": ["ibuprofen", "pseudoephedrine", "ascorbic acid"], "is_combination": true, "category": "Cold & Flu (Combination)" },
+    { "brand": "Nurofen Cold & Flu", "primary_ingredient": "ibuprofen", "ingredients": ["ibuprofen", "pseudoephedrine"], "is_combination": true, "category": "Cold & Flu (Combination)" },
+
+    { "brand": "Parol", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen"], "is_combination": false, "category": "Pain / Fever (Analgesic)" },
+    { "brand": "Minoset", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen"], "is_combination": false, "category": "Pain / Fever (Analgesic)" },
+    { "brand": "Calpol", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen"], "is_combination": false, "category": "Pain / Fever (Analgesic)" },
+    { "brand": "Tamol", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen"], "is_combination": false, "category": "Pain / Fever (Analgesic)" },
+    { "brand": "Tylol", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen"], "is_combination": false, "category": "Pain / Fever (Analgesic)" },
+    { "brand": "Tylol Hot", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen", "chlorpheniramine", "pseudoephedrine"], "is_combination": true, "category": "Cold & Flu (Combination)" },
+    { "brand": "A-ferin", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen", "chlorpheniramine", "pseudoephedrine"], "is_combination": true, "category": "Cold & Flu (Combination)" },
+    { "brand": "Vermidon", "primary_ingredient": "acetaminophen", "ingredients": ["acetaminophen", "caffeine"], "is_combination": true, "category": "Pain / Fever (Combination)" },
+
+    { "brand": "Coraspin", "primary_ingredient": "aspirin", "ingredients": ["aspirin"], "is_combination": false, "category": "Antiplatelet / Pain (NSAID)" },
+    { "brand": "Ecopirin", "primary_ingredient": "aspirin", "ingredients": ["aspirin"], "is_combination": false, "category": "Antiplatelet / Pain (NSAID)" },
+    { "brand": "Aspirin", "primary_ingredient": "aspirin", "ingredients": ["aspirin"], "is_combination": false, "category": "Antiplatelet / Pain (NSAID)" },
+
+    { "brand": "Apranax", "primary_ingredient": "naproxen", "ingredients": ["naproxen"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+    { "brand": "Aprol", "primary_ingredient": "naproxen", "ingredients": ["naproxen"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+    { "brand": "Naprosyn", "primary_ingredient": "naproxen", "ingredients": ["naproxen"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+
+    { "brand": "Majezik", "primary_ingredient": "flurbiprofen", "ingredients": ["flurbiprofen"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+    { "brand": "Maximus", "primary_ingredient": "flurbiprofen", "ingredients": ["flurbiprofen"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+
+    { "brand": "Voltaren", "primary_ingredient": "diclofenac", "ingredients": ["diclofenac"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+    { "brand": "Dikloron", "primary_ingredient": "diclofenac", "ingredients": ["diclofenac"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+    { "brand": "Cataflam", "primary_ingredient": "diclofenac", "ingredients": ["diclofenac"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+    { "brand": "Diklomek", "primary_ingredient": "diclofenac", "ingredients": ["diclofenac"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+
+    { "brand": "Etol", "primary_ingredient": "etodolac", "ingredients": ["etodolac"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+    { "brand": "Edolar", "primary_ingredient": "etodolac", "ingredients": ["etodolac"], "is_combination": false, "category": "Pain / Anti-inflammatory (NSAID)" },
+
+    { "brand": "Largopen", "primary_ingredient": "amoxicillin", "ingredients": ["amoxicillin"], "is_combination": false, "category": "Antibiotic (Penicillin)" },
+    { "brand": "Alfoxil", "primary_ingredient": "amoxicillin", "ingredients": ["amoxicillin"], "is_combination": false, "category": "Antibiotic (Penicillin)" },
+    { "brand": "Augmentin", "primary_ingredient": "amoxicillin", "ingredients": ["amoxicillin", "clavulanate"], "is_combination": true, "category": "Antibiotic (Combination)" },
+    { "brand": "Klamoks", "primary_ingredient": "amoxicillin", "ingredients": ["amoxicillin", "clavulanate"], "is_combination": true, "category": "Antibiotic (Combination)" },
+    { "brand": "Amoklavin", "primary_ingredient": "amoxicillin", "ingredients": ["amoxicillin", "clavulanate"], "is_combination": true, "category": "Antibiotic (Combination)" },
+    { "brand": "Croxilex", "primary_ingredient": "amoxicillin", "ingredients": ["amoxicillin", "clavulanate"], "is_combination": true, "category": "Antibiotic (Combination)" },
+
+    { "brand": "Cipro", "primary_ingredient": "ciprofloxacin", "ingredients": ["ciprofloxacin"], "is_combination": false, "category": "Antibiotic (Fluoroquinolone)" },
+    { "brand": "Ciflosin", "primary_ingredient": "ciprofloxacin", "ingredients": ["ciprofloxacin"], "is_combination": false, "category": "Antibiotic (Fluoroquinolone)" },
+    { "brand": "Zitromax", "primary_ingredient": "azithromycin", "ingredients": ["azithromycin"], "is_combination": false, "category": "Antibiotic (Macrolide)" },
+    { "brand": "Azitro", "primary_ingredient": "azithromycin", "ingredients": ["azithromycin"], "is_combination": false, "category": "Antibiotic (Macrolide)" },
+    { "brand": "Klacid", "primary_ingredient": "clarithromycin", "ingredients": ["clarithromycin"], "is_combination": false, "category": "Antibiotic (Macrolide)" },
+    { "brand": "Macrol", "primary_ingredient": "clarithromycin", "ingredients": ["clarithromycin"], "is_combination": false, "category": "Antibiotic (Macrolide)" },
+    { "brand": "Zinnat", "primary_ingredient": "cefuroxime", "ingredients": ["cefuroxime"], "is_combination": false, "category": "Antibiotic (Cephalosporin)" },
+    { "brand": "Aksef", "primary_ingredient": "cefuroxime", "ingredients": ["cefuroxime"], "is_combination": false, "category": "Antibiotic (Cephalosporin)" },
+    { "brand": "Tetradox", "primary_ingredient": "doxycycline", "ingredients": ["doxycycline"], "is_combination": false, "category": "Antibiotic (Tetracycline)" },
+    { "brand": "Monodoks", "primary_ingredient": "doxycycline", "ingredients": ["doxycycline"], "is_combination": false, "category": "Antibiotic (Tetracycline)" },
+
+    { "brand": "Nexium", "primary_ingredient": "esomeprazole", "ingredients": ["esomeprazole"], "is_combination": false, "category": "Stomach / Reflux (PPI)" },
+    { "brand": "Pulcet", "primary_ingredient": "pantoprazole", "ingredients": ["pantoprazole"], "is_combination": false, "category": "Stomach / Reflux (PPI)" },
+    { "brand": "Pantpas", "primary_ingredient": "pantoprazole", "ingredients": ["pantoprazole"], "is_combination": false, "category": "Stomach / Reflux (PPI)" },
+    { "brand": "Protonex", "primary_ingredient": "pantoprazole", "ingredients": ["pantoprazole"], "is_combination": false, "category": "Stomach / Reflux (PPI)" },
+    { "brand": "Lansor", "primary_ingredient": "lansoprazole", "ingredients": ["lansoprazole"], "is_combination": false, "category": "Stomach / Reflux (PPI)" },
+    { "brand": "Aprazol", "primary_ingredient": "lansoprazole", "ingredients": ["lansoprazole"], "is_combination": false, "category": "Stomach / Reflux (PPI)" },
+    { "brand": "Famodin", "primary_ingredient": "famotidine", "ingredients": ["famotidine"], "is_combination": false, "category": "Stomach / Reflux (H2 Blocker)" },
+
+    { "brand": "Zyrtec", "primary_ingredient": "cetirizine", "ingredients": ["cetirizine"], "is_combination": false, "category": "Allergy (Antihistamine)" },
+    { "brand": "Allerset", "primary_ingredient": "cetirizine", "ingredients": ["cetirizine"], "is_combination": false, "category": "Allergy (Antihistamine)" },
+    { "brand": "Aerius", "primary_ingredient": "desloratadine", "ingredients": ["desloratadine"], "is_combination": false, "category": "Allergy (Antihistamine)" },
+    { "brand": "Deloday", "primary_ingredient": "desloratadine", "ingredients": ["desloratadine"], "is_combination": false, "category": "Allergy (Antihistamine)" },
+
+    { "brand": "Glucophage", "primary_ingredient": "metformin", "ingredients": ["metformin"], "is_combination": false, "category": "Diabetes" },
+    { "brand": "Matofin", "primary_ingredient": "metformin", "ingredients": ["metformin"], "is_combination": false, "category": "Diabetes" },
+    { "brand": "Glifor", "primary_ingredient": "metformin", "ingredients": ["metformin"], "is_combination": false, "category": "Diabetes" },
+
+    { "brand": "Lipitor", "primary_ingredient": "atorvastatin", "ingredients": ["atorvastatin"], "is_combination": false, "category": "Cholesterol (Statin)" },
+    { "brand": "Ator", "primary_ingredient": "atorvastatin", "ingredients": ["atorvastatin"], "is_combination": false, "category": "Cholesterol (Statin)" },
+    { "brand": "Crestor", "primary_ingredient": "rosuvastatin", "ingredients": ["rosuvastatin"], "is_combination": false, "category": "Cholesterol (Statin)" },
+
+    { "brand": "Norvasc", "primary_ingredient": "amlodipine", "ingredients": ["amlodipine"], "is_combination": false, "category": "Blood Pressure" },
+    { "brand": "Cozaar", "primary_ingredient": "losartan", "ingredients": ["losartan"], "is_combination": false, "category": "Blood Pressure" },
+    { "brand": "Delix", "primary_ingredient": "ramipril", "ingredients": ["ramipril"], "is_combination": false, "category": "Blood Pressure" },
+    { "brand": "Beloc Zok", "primary_ingredient": "metoprolol", "ingredients": ["metoprolol"], "is_combination": false, "category": "Blood Pressure / Heart" },
+    { "brand": "Plavix", "primary_ingredient": "clopidogrel", "ingredients": ["clopidogrel"], "is_combination": false, "category": "Blood Thinner" },
+    { "brand": "Coumadin", "primary_ingredient": "warfarin", "ingredients": ["warfarin"], "is_combination": false, "category": "Blood Thinner" },
+
+    { "brand": "Lustral", "primary_ingredient": "sertraline", "ingredients": ["sertraline"], "is_combination": false, "category": "Mental Health (SSRI)" },
+    { "brand": "Selectra", "primary_ingredient": "sertraline", "ingredients": ["sertraline"], "is_combination": false, "category": "Mental Health (SSRI)" },
+    { "brand": "Prozac", "primary_ingredient": "fluoxetine", "ingredients": ["fluoxetine"], "is_combination": false, "category": "Mental Health (SSRI)" },
+
+    { "brand": "Ventolin", "primary_ingredient": "salbutamol", "ingredients": ["salbutamol"], "is_combination": false, "category": "Asthma / Respiratory" },
+    { "brand": "Singulair", "primary_ingredient": "montelukast", "ingredients": ["montelukast"], "is_combination": false, "category": "Asthma / Allergy" },
+    { "brand": "Metpamid", "primary_ingredient": "metoclopramide", "ingredients": ["metoclopramide"], "is_combination": false, "category": "Nausea / GI" },
+    { "brand": "Betaserc", "primary_ingredient": "betahistine", "ingredients": ["betahistine"], "is_combination": false, "category": "Vertigo / Dizziness" },
+    { "brand": "Prednol", "primary_ingredient": "methylprednisolone", "ingredients": ["methylprednisolone"], "is_combination": false, "category": "Corticosteroid" }
+  ]
+}

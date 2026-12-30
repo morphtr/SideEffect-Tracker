@@ -1,12 +1,93 @@
 """
-openFDA Adverse-Event Count Helper
+openFDA Adverse-Event & Drug Label Safety Helper
 Author: Onur Ak (231701041)
 """
 
 from functools import lru_cache
+import re
 import requests
 
 OPENFDA_URL = "https://api.fda.gov/drug/event.json"
+OPENFDA_LABEL_URL = "https://api.fda.gov/drug/label.json"
+
+# Maps common TR/EN chronic condition inputs to FDA label search terms
+CONDITION_SYNONYMS: dict[str, list[str]] = {
+    "asthma": ["asthma", "bronchospasm"],
+    "astım": ["asthma", "bronchospasm"],
+    "ulcer": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
+    "mide ülseri": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
+    "ülser": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
+    "gastritis": ["stomach bleeding", "gastrointestinal", "ulcer"],
+    "gastrit": ["stomach bleeding", "gastrointestinal", "ulcer"],
+    "kidney": ["kidney", "renal", "nephro"],
+    "kidney disease": ["kidney", "renal"],
+    "böbrek": ["kidney", "renal"],
+    "böbrek yetmezliği": ["kidney", "renal"],
+    "liver": ["liver", "hepatic"],
+    "liver disease": ["liver", "hepatic"],
+    "karaciğer": ["liver", "hepatic"],
+    "hypertension": ["high blood pressure", "hypertension"],
+    "high blood pressure": ["high blood pressure", "hypertension"],
+    "tansiyon": ["high blood pressure", "hypertension"],
+    "yüksek tansiyon": ["high blood pressure", "hypertension"],
+    "heart failure": ["heart failure", "cardiovascular", "heart disease"],
+    "heart disease": ["heart disease", "cardiovascular", "heart failure"],
+    "kalp": ["heart disease", "heart failure", "cardiovascular"],
+    "kalp yetmezliği": ["heart failure", "cardiovascular"],
+    "diabetes": ["diabetes", "blood sugar", "hypoglycemia", "hyperglycemia"],
+    "diyabet": ["diabetes", "blood sugar", "hypoglycemia"],
+    "şeker": ["diabetes", "blood sugar", "hypoglycemia"],
+    "pregnancy": ["pregnant", "pregnancy"],
+    "pregnant": ["pregnant", "pregnancy"],
+    "hamile": ["pregnant", "pregnancy"],
+    "hamilelik": ["pregnant", "pregnancy"],
+    "gebelik": ["pregnant", "pregnancy"],
+    "bleeding disorder": ["bleeding", "hemorrhage", "coagulation"],
+    "kanama bozukluğu": ["bleeding", "hemorrhage", "coagulation"],
+    "glaucoma": ["glaucoma"],
+    "glokom": ["glaucoma"],
+    "epilepsy": ["seizure", "epilepsy", "convulsion"],
+    "epilepsi": ["seizure", "epilepsy", "convulsion"],
+}
+
+# Drug class memberships for allergy cross-reactivity & FDA interaction matching
+DRUG_CLASSES: dict[str, set[str]] = {
+    "nsaid": {"ibuprofen", "aspirin", "naproxen", "flurbiprofen", "diclofenac", "etodolac", "ketoprofen", "meloxicam"},
+    "penicillin": {"amoxicillin", "ampicillin", "penicillin"},
+    "anticoagulant": {"warfarin", "rivaroxaban", "apixaban", "heparin"},
+    "antiplatelet": {"aspirin", "clopidogrel"},
+    "ssri": {"sertraline", "fluoxetine", "escitalopram", "citalopram", "paroxetine"},
+    "corticosteroid": {"prednisolone", "methylprednisolone", "dexamethasone"},
+    "macrolide": {"azithromycin", "clarithromycin", "erythromycin"},
+    "fluoroquinolone": {"ciprofloxacin", "levofloxacin", "moxifloxacin"},
+}
+
+ALLERGY_CLASS_ALIASES: dict[str, str] = {
+    "penisilin": "penicillin",
+    "penicillin": "penicillin",
+    "nsaid": "nsaid",
+    "nsaids": "nsaid",
+    "ağrı kesici": "nsaid",
+    "steroid": "corticosteroid",
+    "kortizon": "corticosteroid",
+}
+
+CLASS_INTERACTION_KEYWORDS: dict[str, list[str]] = {
+    "nsaid": ["nsaid", "nonsteroidal anti-inflammatory"],
+    "anticoagulant": ["anticoagulant", "blood thinner", "warfarin"],
+    "antiplatelet": ["antiplatelet", "blood thinner", "aspirin"],
+    "ssri": ["ssri", "selective serotonin reuptake"],
+    "corticosteroid": ["corticosteroid", "steroid"],
+}
+
+# Offline fallback rules for well-known high-risk interactions if openFDA is unreachable
+KNOWN_HIGH_RISK_CLASS_PAIRS: dict[frozenset[str], str] = {
+    frozenset({"nsaid", "anticoagulant"}): "Combining an NSAID with a blood thinner (anticoagulant) increases the risk of serious bleeding.",
+    frozenset({"nsaid", "antiplatelet"}): "Combining an NSAID with an antiplatelet drug increases gastrointestinal bleeding risk and may reduce aspirin's heart-protective effect.",
+    frozenset({"nsaid", "corticosteroid"}): "Combining an NSAID with a corticosteroid increases the risk of stomach ulcer and GI bleeding.",
+    frozenset({"nsaid", "ssri"}): "Combining an NSAID with an SSRI antidepressant increases the risk of gastrointestinal bleeding.",
+    frozenset({"anticoagulant", "antiplatelet"}): "Combining an anticoagulant with an antiplatelet medicine significantly increases bleeding risk.",
+}
 
 
 @lru_cache(maxsize=512)
@@ -33,10 +114,286 @@ def get_adverse_event_count(drug_name: str, side_effect: str, timeout: int = 5) 
             timeout=timeout,
         )
         if response.status_code == 404:
-            # openFDA returns 404 when no matching adverse-event reports exist
             return 0
         response.raise_for_status()
         data = response.json()
         return int(data.get("meta", {}).get("results", {}).get("total", 0))
     except (requests.RequestException, ValueError, TypeError):
         return None
+
+
+def _join_label_fields(record: dict, keys: list[str]) -> str:
+    parts = []
+    for key in keys:
+        val = record.get(key)
+        if isinstance(val, list):
+            parts.extend(str(item).strip() for item in val if item)
+        elif isinstance(val, str) and val.strip():
+            parts.append(val.strip())
+    return " ".join(parts)
+
+
+@lru_cache(maxsize=256)
+def _fetch_label_cached(drug_lower: str, timeout: int = 6) -> tuple | None:
+    """
+    Fetches official FDA drug label safety sections (contraindications, warnings,
+    drug_interactions, boxed_warning) for a drug name.
+    Returns a hashable tuple for safe caching, or None on network error.
+    """
+    cleaned = drug_lower.strip().replace('"', "")
+    if not cleaned:
+        return None
+
+    queries = [
+        f'openfda.generic_name:"{cleaned}"',
+        f'openfda.substance_name:"{cleaned}"',
+        f'openfda.brand_name:"{cleaned}"',
+    ]
+
+    for query in queries:
+        try:
+            response = requests.get(
+                OPENFDA_LABEL_URL,
+                params={"search": query, "limit": 1},
+                timeout=timeout,
+            )
+            if response.status_code == 404:
+                continue
+            response.raise_for_status()
+            results = response.json().get("results", [])
+            if not results:
+                continue
+            rec = results[0]
+            boxed = _join_label_fields(rec, ["boxed_warning"])
+            contraindications = _join_label_fields(rec, ["contraindications", "do_not_use"])
+            warnings = _join_label_fields(rec, ["warnings", "warnings_and_cautions", "ask_doctor"])
+            interactions = _join_label_fields(rec, ["drug_interactions", "ask_doctor_or_pharmacist"])
+            return (True, boxed, contraindications, warnings, interactions)
+        except (requests.RequestException, ValueError, TypeError):
+            return None
+
+    return (False, "", "", "", "")
+
+
+def get_drug_label_safety(drug_name: str, timeout: int = 6) -> dict | None:
+    """Returns official openFDA drug label safety text sections, or None if unreachable."""
+    cached = _fetch_label_cached(drug_name.strip().lower(), timeout)
+    if cached is None:
+        return None
+    found, boxed, contraindications, warnings, interactions = cached
+    return {
+        "found": found,
+        "boxed_warning": boxed,
+        "contraindications": contraindications,
+        "warnings": warnings,
+        "drug_interactions": interactions,
+    }
+
+
+def _extract_snippet(text: str, keyword: str, window: int = 120) -> str:
+    """Extracts a clean short excerpt around the first occurrence of keyword."""
+    match = re.search(re.escape(keyword), text, flags=re.IGNORECASE)
+    if not match:
+        return ""
+    start = max(0, match.start() - window)
+    end = min(len(text), match.end() + window)
+    snippet = re.sub(r"\s+", " ", text[start:end]).strip()
+    if start > 0:
+        snippet = "..." + snippet
+    if end < len(text):
+        snippet = snippet + "..."
+    return snippet
+
+
+def _get_drug_classes(ingredient: str) -> set[str]:
+    low = ingredient.strip().lower()
+    return {cls for cls, members in DRUG_CLASSES.items() if low in members}
+
+
+def check_drug_safety_before_taking(
+    candidate_ingredients: list[str],
+    current_medicines: list[dict],
+    allergies: list[str],
+    chronic_conditions: list[str],
+    timeout: int = 6,
+) -> dict:
+    """
+    Checks a candidate drug (one or more active ingredients) against the user's
+    allergies, chronic conditions, and current medicines using openFDA drug labels
+    plus local class-level safety rules.
+    """
+    allergy_warnings: list[dict] = []
+    condition_warnings: list[dict] = []
+    interaction_warnings: list[dict] = []
+    label_checked_count = 0
+    label_available = False
+
+    clean_allergies = [a.strip() for a in allergies if a and a.strip()]
+    clean_conditions = [c.strip() for c in chronic_conditions if c and c.strip()]
+
+    for ingredient in candidate_ingredients:
+        ing_lower = ingredient.strip().lower()
+        ing_classes = _get_drug_classes(ing_lower)
+
+        # 1. Allergy check (direct match + class cross-reactivity)
+        for allergy in clean_allergies:
+            al_lower = allergy.lower()
+            mapped_class = ALLERGY_CLASS_ALIASES.get(al_lower)
+            if al_lower in ing_lower or ing_lower in al_lower:
+                allergy_warnings.append({
+                    "severity": "high",
+                    "ingredient": ingredient,
+                    "allergy": allergy,
+                    "message": f"Your profile lists an allergy to '{allergy}', which directly matches '{ingredient}'.",
+                    "source": "Profile Safety Rule",
+                })
+            elif mapped_class and mapped_class in ing_classes:
+                allergy_warnings.append({
+                    "severity": "high",
+                    "ingredient": ingredient,
+                    "allergy": allergy,
+                    "message": f"'{ingredient}' belongs to the {mapped_class.upper()} drug class linked to your '{allergy}' allergy.",
+                    "source": "Profile Safety Rule",
+                })
+
+        # Fetch official openFDA drug label
+        label = get_drug_label_safety(ing_lower, timeout=timeout)
+        if label and label["found"]:
+            label_available = True
+            label_checked_count += 1
+
+        # 2. Chronic condition check against FDA Contraindications / Warnings
+        if label and label["found"]:
+            for condition in clean_conditions:
+                cond_lower = condition.lower()
+                keywords = CONDITION_SYNONYMS.get(cond_lower, [cond_lower])
+
+                matched_section = None
+                matched_kw = None
+                matched_text = ""
+
+                # Check high-severity sections first (contraindications / do_not_use / boxed_warning)
+                high_text = f"{label['boxed_warning']} {label['contraindications']}".strip()
+                for kw in keywords:
+                    if re.search(rf"\b{re.escape(kw)}", high_text, flags=re.IGNORECASE):
+                        matched_section = "contraindications"
+                        matched_kw = kw
+                        matched_text = high_text
+                        break
+
+                if not matched_section and label["warnings"]:
+                    for kw in keywords:
+                        if re.search(rf"\b{re.escape(kw)}", label["warnings"], flags=re.IGNORECASE):
+                            matched_section = "warnings"
+                            matched_kw = kw
+                            matched_text = label["warnings"]
+                            break
+
+                if matched_section and matched_kw:
+                    condition_warnings.append({
+                        "severity": "high" if matched_section == "contraindications" else "moderate",
+                        "ingredient": ingredient,
+                        "condition": condition,
+                        "section": matched_section,
+                        "excerpt": _extract_snippet(matched_text, matched_kw),
+                        "message": (
+                            f"Official FDA label lists a {matched_section[:-1]} involving '{condition}' for {ingredient}."
+                        ),
+                        "source": "openFDA Drug Label",
+                    })
+
+        # 3. Drug-drug interaction check (current medicines vs candidate)
+        for cur in current_medicines:
+            cur_input = cur["query"]
+            cur_ing = (cur.get("resolved_ingredient") or cur_input).strip().lower()
+            if not cur_ing:
+                continue
+
+            # Duplicate active ingredient check (e.g., taking Ibucold C + Nurofen)
+            if cur_ing == ing_lower:
+                interaction_warnings.append({
+                    "severity": "high",
+                    "ingredient": ingredient,
+                    "other_medicine": cur_input,
+                    "excerpt": "",
+                    "message": f"Duplicate active ingredient: both medicines contain '{ingredient}'. Taking both may cause an overdose.",
+                    "source": "Duplicate Ingredient Rule",
+                })
+                continue
+
+            cur_classes = _get_drug_classes(cur_ing)
+            matched_via_label = False
+
+            if label and label["found"]:
+                inter_text = f"{label['drug_interactions']} {label['contraindications']} {label['warnings']}".strip()
+                search_terms = [cur_ing]
+                for cls in cur_classes:
+                    search_terms.extend(CLASS_INTERACTION_KEYWORDS.get(cls, []))
+
+                for term in search_terms:
+                    if re.search(rf"\b{re.escape(term)}\b", inter_text, flags=re.IGNORECASE):
+                        interaction_warnings.append({
+                            "severity": "high" if term in (cur_ing, "warfarin", "anticoagulant", "blood thinner") else "moderate",
+                            "ingredient": ingredient,
+                            "other_medicine": cur_input,
+                            "excerpt": _extract_snippet(inter_text, term),
+                            "message": f"Potential interaction noted in FDA label between {ingredient} and {cur_input}.",
+                            "source": "openFDA Drug Label",
+                        })
+                        matched_via_label = True
+                        break
+
+            # Fallback class-pair rules (works even when offline or if label uses different phrasing)
+            if not matched_via_label:
+                for c1 in ing_classes:
+                    for c2 in cur_classes:
+                        if c1 == c2 and c1 == "nsaid":
+                            interaction_warnings.append({
+                                "severity": "high",
+                                "ingredient": ingredient,
+                                "other_medicine": cur_input,
+                                "excerpt": "",
+                                "message": f"Both {ingredient} and {cur_input} are NSAIDs. Taking multiple NSAIDs together increases stomach bleeding and kidney risk.",
+                                "source": "Clinical Class Safety Rule",
+                            })
+                            matched_via_label = True
+                            break
+                        pair_msg = KNOWN_HIGH_RISK_CLASS_PAIRS.get(frozenset({c1, c2}))
+                        if pair_msg:
+                            interaction_warnings.append({
+                                "severity": "high",
+                                "ingredient": ingredient,
+                                "other_medicine": cur_input,
+                                "excerpt": "",
+                                "message": pair_msg,
+                                "source": "Clinical Class Safety Rule",
+                            })
+                            matched_via_label = True
+                            break
+                    if matched_via_label:
+                        break
+
+    all_warnings = allergy_warnings + condition_warnings + interaction_warnings
+    if any(w["severity"] == "high" for w in all_warnings):
+        risk_level = "high"
+        advice = "High-priority warning detected. Do NOT take this medicine before consulting your doctor or pharmacist."
+    elif all_warnings:
+        risk_level = "moderate"
+        advice = "Caution advised. Ask your doctor or pharmacist before taking this medicine."
+    elif label_available:
+        risk_level = "low"
+        advice = "No conflicts found against your listed allergies, conditions, or medicines in the checked FDA label. Always read the leaflet and consult a healthcare professional if unsure."
+    else:
+        risk_level = "unknown"
+        advice = "Official FDA label data could not be reached for this medicine. Check with your doctor or pharmacist before taking it."
+
+    return {
+        "risk_level": risk_level,
+        "advice": advice,
+        "fda_label_checked": label_available,
+        "allergy_warnings": allergy_warnings,
+        "condition_warnings": condition_warnings,
+        "interaction_warnings": interaction_warnings,
+        "total_warnings": len(all_warnings),
+        "disclaimer": "Educational prototype only — not medical advice. Always consult a doctor or pharmacist before starting or stopping any medication.",
+    }

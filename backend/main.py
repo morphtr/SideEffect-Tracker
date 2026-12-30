@@ -24,19 +24,29 @@ except ImportError:
 try:
     from backend.db_helper import (
         get_all_side_effect_terms,
+        get_drug_equivalents,
         get_side_effects,
         match_symptoms_for_medicines,
+        resolve_drug_details,
         search_drugs,
     )
-    from backend.openfda_helper import get_adverse_event_count
+    from backend.openfda_helper import (
+        check_drug_safety_before_taking,
+        get_adverse_event_count,
+    )
 except ImportError:
     from db_helper import (
         get_all_side_effect_terms,
+        get_drug_equivalents,
         get_side_effects,
         match_symptoms_for_medicines,
+        resolve_drug_details,
         search_drugs,
     )
-    from openfda_helper import get_adverse_event_count
+    from openfda_helper import (
+        check_drug_safety_before_taking,
+        get_adverse_event_count,
+    )
 
 from llm.gemini_demo import ExtractionError, extract_symptoms
 from llm.sider_match import match_symptoms
@@ -44,11 +54,12 @@ from llm.sider_match import match_symptoms
 app = FastAPI(
     title="SideEffect Tracker API",
     description=(
-        "REST API for looking up known drug side effects from SIDER 4.1, "
-        "extracting symptoms from daily diary notes with Gemini + RapidFuzz, "
+        "REST API for looking up known drug side effects from SIDER 4.1 + OnSIDES v3.1.1, "
+        "checking pre-take safety (allergies, chronic conditions, drug interactions via openFDA labels), "
+        "finding Turkish brand equivalents, extracting symptoms with Gemini + RapidFuzz, "
         "and fetching real-world adverse-event counts from openFDA."
     ),
-    version="1.2.0",
+    version="1.3.0",
 )
 
 app.add_middleware(
@@ -103,6 +114,37 @@ class AnalyzeNoteRequest(BaseModel):
     }
 
 
+class PreCheckDrugRequest(BaseModel):
+    candidate_drug: str = Field(
+        ...,
+        min_length=1,
+        description="Drug or Turkish brand name the user plans to take (e.g., 'Nurofen', 'ibuprofen').",
+    )
+    current_medicines: list[str] = Field(
+        default_factory=list,
+        description="Medicines the user is currently taking (generic or TR brand names).",
+    )
+    allergies: list[str] = Field(
+        default_factory=list,
+        description="User's known allergies from My Profile.",
+    )
+    chronic_conditions: list[str] = Field(
+        default_factory=list,
+        description="User's chronic conditions from My Profile (TR or EN).",
+    )
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "candidate_drug": "Nurofen",
+                "current_medicines": ["Coumadin", "Parol"],
+                "allergies": ["penisilin"],
+                "chronic_conditions": ["astım", "mide ülseri"],
+            }
+        }
+    }
+
+
 @app.get("/")
 def root():
     return {
@@ -111,19 +153,21 @@ def root():
         "endpoints": [
             "GET /drugs",
             "GET /drugs/{drug_name}/side-effects",
+            "GET /drugs/{drug_name}/equivalents",
             "GET /side-effects/terms",
             "POST /check-side-effects",
             "POST /analyze-note",
+            "POST /pre-check-drug",
         ],
     }
 
 
 @app.get("/drugs")
 def list_or_search_drugs(
-    q: str = Query(default="", description="Optional search text (e.g., 'asp')"),
+    q: str = Query(default="", description="Optional search text (e.g., 'asp', 'parol', 'nurofen')"),
     limit: int = Query(default=20, ge=1, le=200, description="Max number of drugs to return"),
 ):
-    """Returns real drug names from SIDER (used by Student 3's Medicine List screen)."""
+    """Returns real drug names from SIDER + OnSIDES (also recognizes TR brand/alias queries)."""
     drugs = search_drugs(query=q, limit=limit)
     return {
         "query": q,
@@ -141,13 +185,13 @@ def read_drug_side_effects(
         description="If true, attaches openFDA adverse-event counts (recommended with a small limit).",
     ),
 ):
-    """Returns known side effects for a drug (handles upper/lower case and small typos)."""
+    """Returns known side effects for a drug (handles TR brands, upper/lower case, and small typos)."""
     data = get_side_effects(drug_name)
 
     if not data["matched_drug"]:
         raise HTTPException(
             status_code=404,
-            detail=f"Drug '{drug_name}' not found in SIDER database.",
+            detail=f"Drug '{drug_name}' not found in SIDER/OnSIDES database.",
         )
 
     if limit is not None:
@@ -160,6 +204,21 @@ def read_drug_side_effects(
                 item["side_effect"],
             )
 
+    return data
+
+
+@app.get("/drugs/{drug_name}/equivalents")
+def read_drug_equivalents(drug_name: str):
+    """
+    Returns Turkish brand equivalents sharing the exact same active ingredient(s),
+    plus related combination/single-ingredient brands sharing the primary ingredient.
+    """
+    data = get_drug_equivalents(drug_name)
+    if not data["found"]:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Drug or brand '{drug_name}' not found in database.",
+        )
     return data
 
 
@@ -177,7 +236,7 @@ def read_side_effect_terms():
 def check_side_effects(payload: SideEffectCheckRequest):
     """
     Takes a list of medicines and symptoms, returns which symptoms are known
-    side effects along with SIDER frequency and openFDA adverse-event counts.
+    side effects along with SIDER/OnSIDES frequency, source, and openFDA counts.
     """
     result = match_symptoms_for_medicines(payload.medicines, payload.symptoms)
 
@@ -200,7 +259,7 @@ def analyze_diary_note(payload: AnalyzeNoteRequest):
     """
     End-to-end endpoint: extracts symptoms from a free-text diary note (Gemini),
     maps them to standardized MedDRA terms (RapidFuzz + aliases), and checks
-    them against the user's medicines (SIDER 4.1 + openFDA).
+    them against the user's medicines (SIDER 4.1 + OnSIDES v3.1.1 + openFDA).
     """
     try:
         extracted_symptoms = extract_symptoms(payload.note)
@@ -265,4 +324,58 @@ def analyze_diary_note(payload: AnalyzeNoteRequest):
         "matched_count": len(result["matches"]),
         "matches": result["matches"],
         "unmatched_symptoms": unmatched_all,
+    }
+
+
+@app.post("/pre-check-drug")
+def pre_check_drug(payload: PreCheckDrugRequest):
+    """
+    Pre-intake safety check: resolves a candidate drug (generic or TR brand) and
+    checks it against the user's allergies, chronic conditions, and current medicines
+    using official openFDA drug labels plus clinical class safety rules.
+    """
+    candidate_clean = payload.candidate_drug.strip()
+    if not candidate_clean:
+        raise HTTPException(status_code=422, detail="candidate_drug must not be empty.")
+
+    candidate_details = resolve_drug_details(candidate_clean)
+    if not candidate_details["found"]:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Drug or brand '{payload.candidate_drug}' not found in database.",
+        )
+
+    resolved_current: list[dict] = []
+    for med in payload.current_medicines:
+        med_clean = med.strip()
+        if not med_clean:
+            continue
+        med_info = resolve_drug_details(med_clean)
+        if med_info["found"] and med_info["ingredients"]:
+            for ing in med_info["ingredients"]:
+                resolved_current.append({
+                    "query": med_clean,
+                    "resolved_ingredient": ing,
+                })
+        else:
+            resolved_current.append({
+                "query": med_clean,
+                "resolved_ingredient": med_clean.lower(),
+            })
+
+    safety = check_drug_safety_before_taking(
+        candidate_ingredients=candidate_details["ingredients"],
+        current_medicines=resolved_current,
+        allergies=payload.allergies,
+        chronic_conditions=payload.chronic_conditions,
+    )
+
+    return {
+        "candidate_drug": payload.candidate_drug,
+        "matched_brand": candidate_details["matched_brand"],
+        "resolved_ingredient": candidate_details["resolved_ingredient"],
+        "ingredients": candidate_details["ingredients"],
+        "is_combination": candidate_details["is_combination"],
+        "typo_corrected": candidate_details["typo_corrected"],
+        **safety,
     }

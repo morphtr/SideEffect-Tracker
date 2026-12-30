@@ -1,13 +1,65 @@
 """
-Database Helper for Side-Effect Lookups (SIDER 4.1 + OnSIDES v3.1.1)
+Database Helper for Side-Effect Lookups (SIDER 4.1 + OnSIDES v3.1.1 + TR Brand Equivalents)
 Author: Onur Ak (231701041)
 """
 
 import difflib
+from functools import lru_cache
+import json
 import sqlite3
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent / "sider.db"
+EQUIVALENTS_PATH = Path(__file__).resolve().parent / "tr_equivalents.json"
+
+
+def _norm_key(text: str) -> str:
+    """Normalizes Turkish/English casing safely (handles dotted/dotless İ/I/ı)."""
+    return (
+        text.strip()
+        .replace("İ", "i")
+        .replace("I", "i")
+        .replace("ı", "i")
+        .lower()
+        .replace("\u0307", "")
+    )
+
+
+@lru_cache(maxsize=1)
+def _load_tr_equivalents() -> dict:
+    """Loads optional Turkish brand & alias mappings from tr_equivalents.json."""
+    if not EQUIVALENTS_PATH.exists():
+        return {"metadata": {}, "ingredient_aliases": {}, "brands": []}
+    with EQUIVALENTS_PATH.open("r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    return {
+        "metadata": data.get("metadata", {}),
+        "ingredient_aliases": {
+            _norm_key(k): v.strip().lower()
+            for k, v in data.get("ingredient_aliases", {}).items()
+        },
+        "brands": data.get("brands", []),
+    }
+
+
+def _find_brand_entry(query: str, allow_fuzzy: bool = False) -> tuple[dict | None, bool]:
+    """Finds a brand entry in tr_equivalents.json by exact or optional fuzzy match."""
+    key = _norm_key(query)
+    if not key:
+        return None, False
+
+    eq_data = _load_tr_equivalents()
+    norm_map = {_norm_key(item["brand"]): item for item in eq_data["brands"]}
+
+    if key in norm_map:
+        return norm_map[key], False
+
+    if allow_fuzzy:
+        close = difflib.get_close_matches(key, norm_map.keys(), n=1, cutoff=0.80)
+        if close:
+            return norm_map[close[0]], True
+
+    return None, False
 
 
 def get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
@@ -34,8 +86,16 @@ def _merge_sources(src1: str, src2: str) -> str:
     return src1
 
 
+def _exact_db_drug(cur: sqlite3.Cursor, name: str) -> str | None:
+    row = cur.execute(
+        "SELECT drug_name FROM drugs WHERE LOWER(drug_name) = LOWER(?) LIMIT 1",
+        (name.strip(),),
+    ).fetchone()
+    return row["drug_name"] if row else None
+
+
 def search_drugs(query: str = "", limit: int = 20, db_path: Path = DB_PATH) -> list[str]:
-    """Returns real drug names from SIDER + OnSIDES (supports prefix/substring search for the mobile app)."""
+    """Returns real drug names from SIDER + OnSIDES (also recognizes TR brand/alias queries)."""
     cleaned = query.strip()
     conn = get_connection(db_path)
     cur = conn.cursor()
@@ -53,19 +113,43 @@ def search_drugs(query: str = "", limit: int = 20, db_path: Path = DB_PATH) -> l
             """,
             (f"%{cleaned}%", f"{cleaned}%", limit),
         ).fetchall()
+        results = [row["drug_name"] for row in rows]
+
+        # If the user typed a TR brand or alias (e.g., 'parol', 'nurofen', 'paracetamol'),
+        # surface its mapped active ingredient from the database as well.
+        norm_q = _norm_key(cleaned)
+        eq_data = _load_tr_equivalents()
+        extra_ingredients: list[str] = []
+
+        if norm_q in eq_data["ingredient_aliases"]:
+            extra_ingredients.append(eq_data["ingredient_aliases"][norm_q])
+
+        for item in eq_data["brands"]:
+            if norm_q in _norm_key(item["brand"]):
+                extra_ingredients.append(item["primary_ingredient"])
+
+        existing_lower = {r.lower() for r in results}
+        for ing in extra_ingredients:
+            if len(results) >= limit:
+                break
+            db_name = _exact_db_drug(cur, ing)
+            if db_name and db_name.lower() not in existing_lower:
+                results.append(db_name)
+                existing_lower.add(db_name.lower())
     else:
         rows = cur.execute(
             "SELECT DISTINCT drug_name FROM drugs ORDER BY drug_name ASC LIMIT ?",
             (limit,),
         ).fetchall()
+        results = [row["drug_name"] for row in rows]
 
     conn.close()
-    return [row["drug_name"] for row in rows]
+    return results
 
 
 def resolve_drug_name(query: str, db_path: Path = DB_PATH) -> tuple[str | None, bool]:
     """
-    Matches a drug name case-insensitively and handles small spelling mistakes.
+    Matches a drug name case-insensitively, resolves TR brands/aliases, and handles typos.
     Returns: (matched_drug_name, was_typo_corrected)
     """
     cleaned = query.strip()
@@ -75,32 +159,200 @@ def resolve_drug_name(query: str, db_path: Path = DB_PATH) -> tuple[str | None, 
     conn = get_connection(db_path)
     cur = conn.cursor()
 
-    # 1. Exact case-insensitive match
-    exact = cur.execute(
-        "SELECT drug_name FROM drugs WHERE LOWER(drug_name) = LOWER(?) LIMIT 1",
-        (cleaned,),
-    ).fetchone()
-
+    # 1. Exact case-insensitive match in SQLite
+    exact = _exact_db_drug(cur, cleaned)
     if exact:
         conn.close()
-        return exact["drug_name"], False
+        return exact, False
 
-    # 2. Fuzzy match for small spelling mistakes (e.g., 'asprin' -> 'aspirin')
+    # 2. Exact TR alias or brand-name mapping (e.g., 'Parol' -> 'acetaminophen')
+    eq_data = _load_tr_equivalents()
+    norm_q = _norm_key(cleaned)
+
+    aliased = eq_data["ingredient_aliases"].get(norm_q)
+    if aliased:
+        db_match = _exact_db_drug(cur, aliased)
+        if db_match:
+            conn.close()
+            return db_match, False
+
+    brand_entry, _ = _find_brand_entry(cleaned, allow_fuzzy=False)
+    if brand_entry:
+        db_match = _exact_db_drug(cur, brand_entry["primary_ingredient"])
+        if db_match:
+            conn.close()
+            return db_match, False
+
+    # 3. Fuzzy match against database drug names (e.g., 'ASPRIN' -> 'aspirin')
     all_drugs = cur.execute("SELECT DISTINCT drug_name FROM drugs").fetchall()
-    conn.close()
-
     lower_to_original = {row["drug_name"].lower(): row["drug_name"] for row in all_drugs}
     matches = difflib.get_close_matches(
-        cleaned.lower(),
+        norm_q,
         lower_to_original.keys(),
         n=1,
         cutoff=0.75,
     )
-
     if matches:
+        conn.close()
         return lower_to_original[matches[0]], True
 
+    # 4. Fuzzy match against TR brand names (e.g., 'Nurofn' -> 'Nurofen' -> 'ibuprofen')
+    fuzzy_brand, was_fuzzy = _find_brand_entry(cleaned, allow_fuzzy=True)
+    if fuzzy_brand:
+        db_match = _exact_db_drug(cur, fuzzy_brand["primary_ingredient"])
+        conn.close()
+        if db_match:
+            return db_match, was_fuzzy
+
+    conn.close()
     return None, False
+
+
+def resolve_drug_details(query: str, db_path: Path = DB_PATH) -> dict:
+    """
+    Resolves a drug or TR brand query into its active ingredient(s) and metadata.
+    Used by pre-check safety verification and equivalent lookup endpoints.
+    """
+    cleaned = query.strip()
+    if not cleaned:
+        return {
+            "query": query,
+            "found": False,
+            "matched_brand": None,
+            "resolved_ingredient": None,
+            "ingredients": [],
+            "is_combination": False,
+            "category": None,
+            "typo_corrected": False,
+        }
+
+    # Check exact TR brand first so combination drugs keep all their active ingredients
+    brand_entry, brand_typo = _find_brand_entry(cleaned, allow_fuzzy=False)
+    if brand_entry:
+        matched_db, _ = resolve_drug_name(brand_entry["primary_ingredient"], db_path)
+        primary = matched_db or brand_entry["primary_ingredient"]
+        return {
+            "query": cleaned,
+            "found": True,
+            "matched_brand": brand_entry["brand"],
+            "resolved_ingredient": primary,
+            "ingredients": list(brand_entry["ingredients"]),
+            "is_combination": bool(brand_entry["is_combination"]),
+            "category": brand_entry.get("category"),
+            "typo_corrected": brand_typo,
+        }
+
+    # Otherwise resolve against DB + aliases + fuzzy matching
+    matched_db, typo_corrected = resolve_drug_name(cleaned, db_path)
+    if matched_db:
+        # Check if fuzzy brand matched
+        fuzzy_brand, _ = _find_brand_entry(cleaned, allow_fuzzy=True)
+        if typo_corrected and fuzzy_brand and fuzzy_brand["primary_ingredient"].lower() == matched_db.lower():
+            return {
+                "query": cleaned,
+                "found": True,
+                "matched_brand": fuzzy_brand["brand"],
+                "resolved_ingredient": matched_db,
+                "ingredients": list(fuzzy_brand["ingredients"]),
+                "is_combination": bool(fuzzy_brand["is_combination"]),
+                "category": fuzzy_brand.get("category"),
+                "typo_corrected": True,
+            }
+        return {
+            "query": cleaned,
+            "found": True,
+            "matched_brand": None,
+            "resolved_ingredient": matched_db,
+            "ingredients": [matched_db.lower()],
+            "is_combination": False,
+            "category": None,
+            "typo_corrected": typo_corrected,
+        }
+
+    return {
+        "query": cleaned,
+        "found": False,
+        "matched_brand": None,
+        "resolved_ingredient": None,
+        "ingredients": [],
+        "is_combination": False,
+        "category": None,
+        "typo_corrected": False,
+    }
+
+
+def get_drug_equivalents(drug_name: str, db_path: Path = DB_PATH) -> dict:
+    """
+    Finds Turkish brand equivalents sharing the exact same active ingredient(s),
+    plus related drugs sharing the primary ingredient (e.g., single vs. combination).
+    """
+    details = resolve_drug_details(drug_name, db_path)
+    if not details["found"]:
+        return {
+            "query": drug_name,
+            "found": False,
+            "matched_brand": None,
+            "primary_ingredient": None,
+            "ingredients": [],
+            "is_combination": False,
+            "exact_equivalents": [],
+            "shared_ingredient_brands": [],
+            "combination_warning": None,
+            "disclaimer": _load_tr_equivalents()["metadata"].get("disclaimer", ""),
+        }
+
+    eq_data = _load_tr_equivalents()
+    target_ingredients = sorted(i.lower() for i in details["ingredients"])
+    primary_lower = (details["resolved_ingredient"] or "").lower()
+    matched_brand_key = _norm_key(details["matched_brand"]) if details["matched_brand"] else None
+
+    exact_equivalents = []
+    shared_ingredient_brands = []
+
+    for item in eq_data["brands"]:
+        if matched_brand_key and _norm_key(item["brand"]) == matched_brand_key:
+            continue
+        item_ings = sorted(i.lower() for i in item["ingredients"])
+        entry_out = {
+            "brand": item["brand"],
+            "ingredients": item["ingredients"],
+            "is_combination": bool(item["is_combination"]),
+            "category": item.get("category"),
+        }
+        if item_ings == target_ingredients:
+            exact_equivalents.append(entry_out)
+        elif primary_lower and primary_lower in item_ings:
+            shared_ingredient_brands.append(entry_out)
+
+    combination_warning = None
+    if details["is_combination"]:
+        combination_warning = (
+            f"{details['matched_brand'] or drug_name} is a combination medicine "
+            f"({', '.join(details['ingredients'])}). Single-ingredient medicines listed under "
+            "'shared_ingredient_brands' are NOT exact substitutes — consult a pharmacist or doctor."
+        )
+    elif shared_ingredient_brands:
+        combination_warning = (
+            "Medicines under 'shared_ingredient_brands' contain additional active ingredients "
+            "and are NOT exact substitutes without medical advice."
+        )
+
+    return {
+        "query": drug_name,
+        "found": True,
+        "matched_brand": details["matched_brand"],
+        "primary_ingredient": details["resolved_ingredient"],
+        "ingredients": details["ingredients"],
+        "is_combination": details["is_combination"],
+        "typo_corrected": details["typo_corrected"],
+        "exact_equivalents": exact_equivalents,
+        "shared_ingredient_brands": shared_ingredient_brands,
+        "combination_warning": combination_warning,
+        "disclaimer": eq_data["metadata"].get(
+            "disclaimer",
+            "Educational reference only. Always consult a doctor or pharmacist before switching medicines.",
+        ),
+    }
 
 
 def get_side_effects(drug_name: str, db_path: Path = DB_PATH) -> dict:

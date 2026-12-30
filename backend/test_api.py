@@ -20,6 +20,8 @@ def test_root_endpoint():
     assert "message" in body
     assert body["docs_url"] == "/docs"
     assert "POST /analyze-note" in body["endpoints"]
+    assert "POST /pre-check-drug" in body["endpoints"]
+    assert "GET /drugs/{drug_name}/equivalents" in body["endpoints"]
 
 
 def test_search_drugs():
@@ -140,3 +142,131 @@ def test_analyze_note_extraction_error():
         response = client.post("/analyze-note", json=payload)
 
     assert response.status_code == 502
+
+
+def test_get_side_effects_tr_brand_resolution():
+    res_nurofen = client.get("/drugs/Nurofen/side-effects?limit=3")
+    assert res_nurofen.status_code == 200
+    body_n = res_nurofen.json()
+    assert body_n["matched_drug"].lower() == "ibuprofen"
+    assert body_n["typo_corrected"] is False
+    assert len(body_n["side_effects"]) == 3
+
+    res_parol = client.get("/drugs/Parol/side-effects?limit=3")
+    assert res_parol.status_code == 200
+    assert res_parol.json()["matched_drug"].lower() == "acetaminophen"
+
+
+def test_get_drug_equivalents_single_and_combination():
+    res_single = client.get("/drugs/Nurofen/equivalents")
+    assert res_single.status_code == 200
+    body_s = res_single.json()
+    assert body_s["primary_ingredient"].lower() == "ibuprofen"
+    assert body_s["is_combination"] is False
+    exact_brands = [item["brand"] for item in body_s["exact_equivalents"]]
+    assert "Advil" in exact_brands
+    assert "Nurofen" not in exact_brands
+
+    res_combo = client.get("/drugs/İbucold C/equivalents")
+    assert res_combo.status_code == 200
+    body_c = res_combo.json()
+    assert body_c["is_combination"] is True
+    assert body_c["combination_warning"] is not None
+    shared_brands = [item["brand"] for item in body_c["shared_ingredient_brands"]]
+    assert "Nurofen" in shared_brands
+
+
+def test_get_drug_equivalents_not_found():
+    response = client.get("/drugs/definitelynotadrug999/equivalents")
+    assert response.status_code == 404
+
+
+def test_pre_check_drug_conditions_and_interaction():
+    mock_label = {
+        "found": True,
+        "boxed_warning": "NSAIDs cause an increased risk of serious gastrointestinal bleeding and ulcer.",
+        "contraindications": "Do not use in patients with asthma or history of stomach bleeding.",
+        "warnings": "Use with caution in kidney disease.",
+        "drug_interactions": "Concomitant use with warfarin or anticoagulants increases bleeding risk.",
+    }
+    payload = {
+        "candidate_drug": "Nurofen",
+        "current_medicines": ["Coumadin"],
+        "allergies": [],
+        "chronic_conditions": ["astım", "mide ülseri"],
+    }
+    with patch("backend.openfda_helper.get_drug_label_safety", return_value=mock_label):
+        response = client.post("/pre-check-drug", json=payload)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["resolved_ingredient"].lower() == "ibuprofen"
+    assert body["risk_level"] == "high"
+    assert body["fda_label_checked"] is True
+    assert len(body["condition_warnings"]) == 2
+    assert len(body["interaction_warnings"]) >= 1
+
+
+def test_pre_check_drug_allergy_and_duplicate_ingredient():
+    empty_label = {
+        "found": True,
+        "boxed_warning": "",
+        "contraindications": "",
+        "warnings": "",
+        "drug_interactions": "",
+    }
+    with patch("backend.openfda_helper.get_drug_label_safety", return_value=empty_label):
+        res_allergy = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Augmentin",
+                "current_medicines": [],
+                "allergies": ["penisilin"],
+                "chronic_conditions": [],
+            },
+        )
+        res_dup = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "İbucold C",
+                "current_medicines": ["Nurofen"],
+                "allergies": [],
+                "chronic_conditions": [],
+            },
+        )
+
+    assert res_allergy.status_code == 200
+    body_a = res_allergy.json()
+    assert body_a["risk_level"] == "high"
+    assert len(body_a["allergy_warnings"]) == 1
+
+    assert res_dup.status_code == 200
+    body_d = res_dup.json()
+    assert body_d["risk_level"] == "high"
+    assert any("Duplicate active ingredient" in w["message"] for w in body_d["interaction_warnings"])
+
+
+def test_pre_check_drug_low_risk_and_not_found():
+    clean_label = {
+        "found": True,
+        "boxed_warning": "",
+        "contraindications": "",
+        "warnings": "",
+        "drug_interactions": "",
+    }
+    with patch("backend.openfda_helper.get_drug_label_safety", return_value=clean_label):
+        res_ok = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Parol",
+                "current_medicines": [],
+                "allergies": [],
+                "chronic_conditions": [],
+            },
+        )
+    assert res_ok.status_code == 200
+    assert res_ok.json()["risk_level"] == "low"
+    assert res_ok.json()["total_warnings"] == 0
+
+    res_404 = client.post("/pre-check-drug", json={"candidate_drug": "definitelynotadrug999"})
+    assert res_404.status_code == 404
