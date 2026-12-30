@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/turkish_names.dart';
 import '../models/drug_safety.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
@@ -68,6 +69,7 @@ class _EquivalentsScreenState extends State<EquivalentsScreen> {
       Text(widget.name, style: text.titleLarge),
       Text('Active ingredient${e.ingredients.length == 1 ? '' : 's'}: ${e.ingredients.join(', ')}',
           style: muted),
+      Text('In Turkish: ${e.ingredients.map((i) => turkishName(i) ?? i).join(', ')}', style: muted),
       const SizedBox(height: 16),
       AppPanel(
         color: AppColors.rareSoft,

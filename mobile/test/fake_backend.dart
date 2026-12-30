@@ -115,7 +115,7 @@ ApiClient fakeApi(
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       onPreCheck?.call(body);
       final drug = (body['candidate_drug'] as String).toLowerCase();
-      if (!['nurofen', 'parol', 'ventolin', 'aspirin'].contains(drug)) {
+      if (!['nurofen', 'parol', 'parrol', 'ventolin', 'aspirin'].contains(drug)) {
         return http.Response('{}', 404);
       }
       final bad = drug == 'nurofen';
@@ -124,6 +124,7 @@ ApiClient fakeApi(
           'candidate_drug': body['candidate_drug'],
           'matched_brand': body['candidate_drug'],
           'resolved_ingredient': 'x',
+          'typo_corrected': drug == 'parrol',
           'ingredients': [bad ? 'ibuprofen' : drug],
           'risk_level': bad ? 'high' : (drug == 'ventolin' ? 'unknown' : 'low'),
           'fda_label_checked': drug != 'ventolin',
