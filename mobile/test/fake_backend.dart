@@ -10,7 +10,9 @@ import 'package:sideeffect_tracker/services/api_client.dart';
 /// [offline] = true simulates a server that cannot be reached.
 /// [gemini] = false simulates a backend without a Gemini key (502 on
 /// /analyze-note), so the app must use its offline fallback.
-ApiClient fakeApi({bool offline = false, bool gemini = true}) {
+/// [onPreCheck] sees the body that was sent to /pre-check-drug.
+ApiClient fakeApi(
+    {bool offline = false, bool gemini = true, void Function(Map<String, dynamic>)? onPreCheck}) {
   const aspirinEffects = [
     {'side_effect': 'Nausea', 'frequency': 'common', 'freq_lower': 0.01, 'freq_upper': 1.0},
     {
@@ -64,7 +66,7 @@ ApiClient fakeApi({bool offline = false, bool gemini = true}) {
     if (offline) throw http.ClientException('connection refused');
 
     final path = request.url.pathSegments;
-    if (request.method == 'GET' && path.length == 3 && path[0] == 'drugs') {
+    if (request.method == 'GET' && path.length == 3 && path[2] == 'side-effects') {
       final name = path[1].toLowerCase();
       if (!isAspirin(name)) {
         return http.Response(jsonEncode({'detail': 'not found'}), 404);
@@ -76,6 +78,79 @@ ApiClient fakeApi({bool offline = false, bool gemini = true}) {
           'typo_corrected': name == 'asprin',
           'count': 3,
           'side_effects': aspirinEffects,
+        }),
+        200,
+      );
+    }
+
+    // Turkish brands: Nurofen has other brands, everything else is unknown.
+    if (request.method == 'GET' && path.length == 3 && path[2] == 'equivalents') {
+      if (path[1].toLowerCase() != 'nurofen') return http.Response('{}', 404);
+      return http.Response(
+        jsonEncode({
+          'ingredients': ['ibuprofen'],
+          'is_combination': false,
+          'exact_equivalents': [
+            {
+              'brand': 'Advil',
+              'ingredients': ['ibuprofen'],
+              'category': 'Pain'
+            },
+          ],
+          'shared_ingredient_brands': [
+            {
+              'brand': 'Ibucold C',
+              'ingredients': ['ibuprofen', 'pseudoephedrine'],
+              'category': 'Cold'
+            },
+          ],
+        }),
+        200,
+      );
+    }
+
+    // "Nurofen" conflicts with what is sent; "Parol" has no conflict;
+    // "Ventolin" has no US label; "aspirin" is a medicine in the list.
+    if (request.method == 'POST' && request.url.path == '/pre-check-drug') {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      onPreCheck?.call(body);
+      final drug = (body['candidate_drug'] as String).toLowerCase();
+      if (!['nurofen', 'parol', 'ventolin', 'aspirin'].contains(drug)) {
+        return http.Response('{}', 404);
+      }
+      final bad = drug == 'nurofen';
+      return http.Response(
+        jsonEncode({
+          'candidate_drug': body['candidate_drug'],
+          'matched_brand': body['candidate_drug'],
+          'resolved_ingredient': 'x',
+          'ingredients': [bad ? 'ibuprofen' : drug],
+          'risk_level': bad ? 'high' : (drug == 'ventolin' ? 'unknown' : 'low'),
+          'fda_label_checked': drug != 'ventolin',
+          'allergy_warnings': <Object>[],
+          'interaction_warnings': [
+            if (bad)
+              for (final m in body['current_medicines'] as List)
+                {
+                  'severity': 'high',
+                  'ingredient': 'ibuprofen',
+                  'other_medicine': m,
+                  'excerpt': 'stomach bleeding',
+                  'message': 'Potential interaction with $m.',
+                },
+          ],
+          'condition_warnings': [
+            if (bad)
+              for (final c in body['chronic_conditions'] as List)
+                for (final (i, s) in [('ibuprofen', 'moderate'), ('codeine', 'high')])
+                  {
+                    'severity': s,
+                    'ingredient': i,
+                    'condition': c,
+                    'excerpt': '',
+                    'message': '',
+                  },
+          ],
         }),
         200,
       );

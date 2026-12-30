@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/drug_info.dart';
+import '../models/drug_safety.dart';
 
 /// Thrown when the server cannot be reached or gives an unexpected answer.
 class ApiException implements Exception {
@@ -85,6 +86,51 @@ class ApiClient {
   Future<Map<String, dynamic>> checkSideEffects(List<String> medicines, List<String> symptoms) =>
       _postJson('/check-side-effects', {'medicines': medicines, 'symptoms': symptoms},
           timeout: _analyzeTimeout);
+
+  /// POST /pre-check-drug: is there a reason to ask a doctor before taking
+  /// [drug]? Returns null if the medicine is not known (404).
+  Future<DrugCheck?> preCheckDrug(
+    String drug, {
+    required List<String> medicines,
+    required List<String> allergies,
+    required List<String> conditions,
+  }) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .post(Uri.parse('$baseUrl/pre-check-drug'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'candidate_drug': drug,
+                'current_medicines': medicines,
+                'allergies': allergies,
+                'chronic_conditions': conditions,
+              }))
+          .timeout(_analyzeTimeout);
+    } catch (_) {
+      throw ApiException('Cannot reach the server ($baseUrl).');
+    }
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) throw ApiException('Server error ${response.statusCode}.');
+    return DrugCheck.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  /// GET /drugs/{name}/equivalents: brands with the same active ingredient.
+  /// Returns null if the medicine is not known (404).
+  Future<Equivalents?> getEquivalents(String name) async {
+    final http.Response response;
+    try {
+      response = await _client
+          .get(Uri.parse('$baseUrl/drugs/${Uri.encodeComponent(name.trim())}/equivalents'))
+          .timeout(_timeout);
+    } catch (_) {
+      throw ApiException('Cannot reach the server ($baseUrl).');
+    }
+    if (response.statusCode == 404) return null;
+    if (response.statusCode != 200) throw ApiException('Server error ${response.statusCode}.');
+    return Equivalents.fromJson(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
 
   Future<Map<String, dynamic>> _postJson(String path, Map<String, dynamic> body,
       {required Duration timeout}) async {

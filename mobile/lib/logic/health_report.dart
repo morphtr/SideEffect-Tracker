@@ -90,7 +90,7 @@ String buildReportHtml({
   <h2>Symptom diary</h2>
   <table><tr><th>Started</th><th>Symptoms</th><th style="text-align:right">Severity</th><th>Linked medicine</th><th>Result</th></tr>
   ${entries.isEmpty ? '<tr><td colspan="5">No entries.</td></tr>' : rows}</table>
-  <p class="note">Side-effect data: SIDER 4.1 and openFDA. Descriptions read by Gemini AI (or an
+  <p class="note">Side-effect data: SIDER 4.1, OnSIDES and openFDA. Descriptions read by Gemini AI (or an
   offline word list). A linked medicine is the user's own choice, not proof that it caused the
   symptom. This report is not a diagnosis. Educational prototype — not medical advice.
   In an emergency call 112.</p>

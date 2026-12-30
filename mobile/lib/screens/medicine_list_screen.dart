@@ -15,6 +15,7 @@ import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 import '../widgets/report_widgets.dart';
 import 'medicine_detail_screen.dart';
+import 'pre_check_screen.dart';
 
 /// WEEK 2 — Medicine list: add, edit and delete medicines.
 /// WEEK 5 — Connected to the backend: every new medicine is checked in the
@@ -311,6 +312,8 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
                   _warningCard(context, warning.$1, warning.$2),
                   const SizedBox(height: 12),
                 ],
+                _preCheckCard(context),
+                const SizedBox(height: 12),
                 if (_medicines.isEmpty)
                   EmptyStateCard(
                     icon: Icons.medication_outlined,
@@ -395,6 +398,42 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
         ]),
       );
 
+  /// "Ask before you take": check a new medicine first.
+  Widget _preCheckCard(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Material(
+      key: const ValueKey('pre-check'),
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: () async {
+          await Navigator.of(context)
+              .push(MaterialPageRoute<void>(builder: (_) => PreCheckScreen(api: widget.api)));
+          await _load(); // the profile can be changed there
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            const IconTile(Icons.fact_check_outlined, size: 44),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Ask before you take', style: text.titleSmall),
+                  Text('Check a new medicine with your medicines and allergies.',
+                      style: text.bodySmall?.copyWith(color: AppColors.muted)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.teal),
+          ]),
+        ),
+      ),
+    );
+  }
+
   /// After adding medicines: write today's note.
   Widget _nextStepCard(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -434,7 +473,7 @@ class _MedicineListScreenState extends State<MedicineListScreen> {
   Widget _medicineCard(Medicine m) {
     final text = Theme.of(context).textTheme;
     final dose = (m.dose != null && m.dose!.isNotEmpty) ? m.dose! : null;
-    final allergy = _profile.allergyFor(m.name);
+    final allergy = _profile.allergyForMedicine(m);
     final color = colorOf(m);
     final taken = _taken.contains(m.id);
     return Padding(
@@ -634,9 +673,8 @@ class _MedicineDialogState extends State<MedicineDialog> {
       if (!mounted) return;
 
       if (info == null) {
-        // SIDER uses generic (US) names: Parol / paracetamol = acetaminophen.
-        _serverError = 'Not found in the drug database. Use the generic '
-            'name (e.g. acetaminophen for Parol / paracetamol).';
+        _serverError = 'Not found in the drug database. Check the spelling, or '
+            'type the active ingredient on the box.';
       } else if (widget.existingNames.contains(info.matchedDrug.toLowerCase())) {
         _serverError = 'Already in your list (as ${info.matchedDrug})';
       } else {

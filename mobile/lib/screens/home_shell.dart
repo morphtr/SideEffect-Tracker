@@ -93,7 +93,8 @@ class _HomeShellState extends State<HomeShell> {
       await _showDisclaimer();
       // Web demo: ".../app/?tab=profile" opens My Profile.
       if (mounted && Uri.base.queryParameters['tab'] == 'profile') {
-        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => ProfileScreen(api: widget.api)));
       }
       // ".../app/?tab=testing" opens User Testing.
       if (mounted && Uri.base.queryParameters['tab'] == 'testing') _openFeedback();
@@ -114,7 +115,7 @@ class _HomeShellState extends State<HomeShell> {
         content: const Text(
           'SideEffect Tracker is an educational prototype made by students. '
           'It is NOT medical advice and cannot diagnose anything.\n\n'
-          'The side-effect data comes from SIDER 4.1 and openFDA; symptoms in '
+          'The side-effect data comes from SIDER 4.1, OnSIDES and openFDA; symptoms in '
           'your descriptions are read by an AI model and can be wrong. The app '
           'never tells you to stop or change a medicine: always ask a doctor or '
           'pharmacist. In an emergency call 112.',
@@ -192,7 +193,11 @@ class _HomeShellState extends State<HomeShell> {
         )
       else
         const SizedBox.shrink(),
-      MoreScreen(user: widget.user, onOpenFeedback: _openFeedback, onSignOut: widget.onSignOut),
+      MoreScreen(
+          api: widget.api,
+          user: widget.user,
+          onOpenFeedback: _openFeedback,
+          onSignOut: widget.onSignOut),
     ];
     final body = IndexedStack(index: _currentIndex, children: screens);
 

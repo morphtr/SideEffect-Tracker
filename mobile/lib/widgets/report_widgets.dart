@@ -480,7 +480,7 @@ class ReportNote extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Data: SIDER 4.1 and openFDA; Gemini AI reads your note. '
+              'Data: SIDER 4.1, OnSIDES and openFDA; Gemini AI reads your note. '
               'This is not a diagnosis: do not stop or change a medicine without asking '
               'your doctor.',
               style: small,
@@ -528,7 +528,7 @@ void showAlertRulesDialog(BuildContext context) {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('How common (SIDER 4.1 data) and how serious (safety list) '
+            const Text('How common (SIDER 4.1 and OnSIDES data) and how serious (safety list) '
                 'are checked separately.'),
             const SizedBox(height: 8),
             for (final (level, condition, action) in rows)
@@ -574,7 +574,7 @@ class SourceLine extends StatelessWidget {
         Expanded(
           child: Text(
             gemini
-                ? 'Your description was read by Gemini AI and checked in SIDER and openFDA.'
+                ? 'Your description was read by Gemini AI and checked in SIDER, OnSIDES and openFDA.'
                 : 'Gemini is not available: your description was read with the offline word list.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
           ),

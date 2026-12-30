@@ -11,7 +11,9 @@ import 'package:sideeffect_tracker/logic/usability_stats.dart';
 import 'package:sideeffect_tracker/models/diary_entry.dart';
 import 'package:sideeffect_tracker/models/medicine.dart';
 import 'package:sideeffect_tracker/models/user_profile.dart';
+import 'package:sideeffect_tracker/screens/equivalents_screen.dart';
 import 'package:sideeffect_tracker/screens/medicine_detail_screen.dart';
+import 'package:sideeffect_tracker/screens/pre_check_screen.dart';
 import 'package:sideeffect_tracker/screens/report_screen.dart';
 import 'package:sideeffect_tracker/services/auth_service.dart';
 import 'package:sideeffect_tracker/services/local_storage.dart';
@@ -55,6 +57,15 @@ Future<void> addMedicine(WidgetTester tester, String name, {String button = 'Add
   await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextFormField).first, name);
   await tester.tap(find.widgetWithText(FilledButton, button));
+  await tester.pumpAndSettle();
+}
+
+/// Medicines tab: opens "Ask before you take" and checks [name].
+Future<void> askBeforeTaking(WidgetTester tester, String name) async {
+  await tester.tap(find.byKey(const ValueKey('pre-check')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), name);
+  await tester.tap(find.text('Check'));
   await tester.pumpAndSettle();
 }
 
@@ -517,10 +528,125 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await openTab(tester, 'Medicines');
+      await const LocalStorage().saveProfile(const UserProfile(
+          allergies: ['Penicillin'], conditions: {'Asthma / COPD', 'High blood pressure'}));
+      await askBeforeTaking(tester, 'Nurofen');
+      expect(find.text('Important warning'), findsOneWidget);
+      await tester.tap(find.text('Other brands'));
+      await tester.pumpAndSettle();
+      expect(find.text('Advil'), findsOneWidget);
       // Any RenderFlex overflow above would have failed the test.
       expect(tester.takeException(), isNull);
     });
   }
+
+  // ---------------- Ask before you take, other brands ----------------
+
+  Medicine med(String name, {String? matched}) =>
+      Medicine(id: name, name: name, addedAt: DateTime(2026), matchedDrug: matched);
+
+  testWidgets('Ask before you take: sends the profile and shows each reason once', (tester) async {
+    tallScreen(tester);
+    Map<String, dynamic>? sent;
+    await const LocalStorage().saveMedicines([med('Coumadin')]);
+    await const LocalStorage().saveProfile(const UserProfile(
+        allergies: ['Penicillin'], conditions: {'Asthma / COPD', 'Thyroid disorder'}));
+    await tester
+        .pumpWidget(MaterialApp(home: PreCheckScreen(api: fakeApi(onPreCheck: (b) => sent = b))));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Nurofen');
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+
+    expect(sent, {
+      'candidate_drug': 'Nurofen',
+      'current_medicines': ['Coumadin'],
+      'allergies': ['Penicillin'],
+      'chronic_conditions': ['asthma', 'COPD', 'thyroid'],
+    });
+    expect(find.byKey(const ValueKey('risk-high')), findsOneWidget);
+    expect(find.text('With your medicine: Coumadin'), findsOneWidget);
+    expect(find.text('Your illness: Asthma / COPD'), findsOneWidget);
+    expect(find.text('Your illness: Thyroid disorder'), findsOneWidget);
+    // Two ingredients: the more serious one is shown.
+    expect(find.textContaining('codeine mentions this in its strongest'), findsNWidgets(2));
+
+    // Another name: the old answer must not stay on the screen.
+    await tester.enterText(find.byType(TextField), 'Par');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('risk-high')), findsNothing);
+  });
+
+  testWidgets('Ask before you take: no conflict is not called safe', (tester) async {
+    await startApp(tester);
+    await askBeforeTaking(tester, 'Parol');
+    expect(find.text('No conflict found'), findsOneWidget);
+    expect(find.textContaining('This does not prove that it is safe'), findsOneWidget);
+    expect(find.textContaining('or they cannot be checked'), findsOneWidget); // empty profile
+  });
+
+  testWidgets('Ask before you take: no label, unknown medicine, own medicine', (tester) async {
+    tallScreen(tester);
+    Map<String, dynamic>? sent;
+    await const LocalStorage().saveMedicines([med('Aspirin')]);
+    await tester
+        .pumpWidget(MaterialApp(home: PreCheckScreen(api: fakeApi(onPreCheck: (b) => sent = b))));
+    await tester.pumpAndSettle();
+    Future<void> check(String name) async {
+      await tester.enterText(find.byType(TextField), name);
+      await tester.tap(find.text('Check'));
+      await tester.pumpAndSettle();
+    }
+
+    await check('Ventolin');
+    expect(find.text('Could not be checked'), findsOneWidget);
+    await check('qqqq');
+    expect(find.textContaining('Not found.'), findsOneWidget);
+    await check('aspirin');
+    expect(sent!['current_medicines'], isEmpty); // not a duplicate of itself
+    expect(find.textContaining('Do not stop it on your own'), findsOneWidget);
+  });
+
+  testWidgets('Ask before you take: server offline is not an answer', (tester) async {
+    await startApp(tester, offline: true);
+    await askBeforeTaking(tester, 'Parol');
+    expect(find.textContaining('Nothing was checked.'), findsOneWidget);
+    expect(find.text('No conflict found'), findsNothing);
+  });
+
+  testWidgets('My Profile has a button to Ask before you take', (tester) async {
+    await startApp(tester, tab: 'More');
+    await tester.tap(find.text('My Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kidney disease'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Ask before you take'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Nurofen');
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your illness: Kidney disease'), findsOneWidget);
+
+    // The profile opened from here has no second button (no endless loop).
+    await tester.tap(find.text('Edit My Profile'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(OutlinedButton, 'Ask before you take'), findsNothing);
+  });
+
+  testWidgets('Other brands: same ingredient and combinations are separate', (tester) async {
+    tallScreen(tester);
+    await tester.pumpWidget(MaterialApp(home: EquivalentsScreen(name: 'Nurofen', api: fakeApi())));
+    await tester.pumpAndSettle();
+    final other = tester.getTopLeft(find.text('Not the same medicine')).dy;
+    expect(tester.getTopLeft(find.text('Advil')).dy, lessThan(other));
+    expect(tester.getTopLeft(find.text('Ibucold C')).dy, greaterThan(other));
+  });
+
+  test('An ingredient allergy matches a brand name', () {
+    const p = UserProfile(allergies: ['Ibuprofen']);
+    expect(p.allergyForMedicine(med('Nurofen', matched: 'ibuprofen')), 'Ibuprofen');
+    expect(p.allergyForMedicine(med('Parol', matched: 'acetaminophen')), isNull);
+  });
 
   // ---------------- My Profile ----------------
 

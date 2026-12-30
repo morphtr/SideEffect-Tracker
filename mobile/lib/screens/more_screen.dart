@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import 'profile_screen.dart';
 import '../theme/app_theme.dart';
@@ -9,17 +10,19 @@ import '../widgets/report_widgets.dart';
 class MoreScreen extends StatelessWidget {
   const MoreScreen({
     super.key,
+    required this.api,
     required this.user,
     required this.onOpenFeedback,
     required this.onSignOut,
   });
 
+  final ApiClient api;
   final AppUser user;
   final VoidCallback onOpenFeedback;
   final VoidCallback onSignOut;
 
   void _openProfile(BuildContext context) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ProfileScreen(api: api)));
 
   void _showAbout(BuildContext context) => showDialog<void>(
         context: context,
@@ -28,7 +31,7 @@ class MoreScreen extends StatelessWidget {
           content: const Text(
             'An educational prototype made by students. It is not medical advice and '
             'cannot diagnose anything.\n\n'
-            'Side-effect data: SIDER 4.1 and openFDA. Your descriptions are read by '
+            'Side-effect data: SIDER 4.1, OnSIDES and openFDA. Your descriptions are read by '
             'Gemini AI and can be wrong. Never stop or change a medicine without asking '
             'your doctor or pharmacist. In an emergency call 112.',
           ),

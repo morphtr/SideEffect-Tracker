@@ -9,6 +9,7 @@ import '../services/api_client.dart';
 import '../utils/date_format.dart';
 import '../theme/app_theme.dart';
 import '../widgets/report_widgets.dart';
+import 'equivalents_screen.dart';
 
 /// WEEK 5 — Real data from the backend: the known side effects of one
 /// medicine (SIDER 4.1), split into Common and Rare with the alert rules.
@@ -68,7 +69,7 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
               EmptyStateCard(
                 icon: Icons.search_off,
                 title: 'No side-effect information found',
-                text: 'The SIDER 4.1 database has no data for "${widget.medicine.name}". '
+                text: 'The drug database has no data for "${widget.medicine.name}". '
                     'This does not mean it has no side effects: ask your pharmacist.',
               ),
             ]);
@@ -94,12 +95,19 @@ class _MedicineDetailScreenState extends State<MedicineDetailScreen> {
         _MedicineHeader(medicine: widget.medicine),
         const SizedBox(height: 16),
         _watchCard(context, info),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => EquivalentsScreen(name: widget.medicine.name, api: widget.api))),
+          icon: const Icon(Icons.swap_horiz),
+          label: const Text('Other brands'),
+        ),
         const SizedBox(height: 20),
         Text('All known side effects', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
             '${info.count} known side effects of ${info.matchedDrug}. '
-            'Source: SIDER 4.1 drug database.',
+            'Source: SIDER 4.1 and OnSIDES drug databases.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.muted)),
         const SizedBox(height: 12),
         TextField(

@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/medicine.dart';
 import '../models/user_profile.dart';
+import '../services/api_client.dart';
 import '../services/local_storage.dart';
 import '../theme/app_theme.dart';
+import 'pre_check_screen.dart';
 
 /// My Profile: age, gender, allergies and chronic conditions.
 ///
@@ -11,7 +13,11 @@ import '../theme/app_theme.dart';
 /// compares the allergies with the saved medicine names; the whole profile
 /// is also printed on the doctor report.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.api});
+
+  /// For the "Ask before you take" button (null = no button, when the profile
+  /// was opened from that screen).
+  final ApiClient? api;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -93,6 +99,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _conditions(context),
                 const SizedBox(height: 14),
                 _check(context),
+                if (widget.api case final api?) ...[
+                  const SizedBox(height: 14),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      await Navigator.of(context)
+                          .push(MaterialPageRoute<void>(builder: (_) => PreCheckScreen(api: api)));
+                      await _load(); // the profile can be changed there
+                    },
+                    icon: const Icon(Icons.fact_check_outlined),
+                    label: const Text('Ask before you take'),
+                  ),
+                ],
               ],
             ),
     );
@@ -300,7 +318,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     final matches = [
       for (final m in _medicines)
-        if (_profile.allergyFor(m.name) != null) (m, _profile.allergyFor(m.name)!),
+        if (_profile.allergyForMedicine(m) case final allergy?) (m, allergy),
     ];
     if (matches.isEmpty) {
       return [
