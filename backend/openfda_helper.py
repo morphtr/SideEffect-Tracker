@@ -14,6 +14,15 @@ OPENFDA_LABEL_URL = "https://api.fda.gov/drug/label.json"
 
 _thread_local = threading.local()
 
+_TR_TRANS = str.maketrans({
+    "İ": "i", "I": "i", "ı": "i",
+    "Ğ": "g", "ğ": "g",
+    "Ü": "u", "ü": "u",
+    "Ş": "s", "ş": "s",
+    "Ö": "o", "ö": "o",
+    "Ç": "c", "ç": "c",
+})
+
 
 def _get_session() -> requests.Session:
     """Returns a thread-local requests.Session to reuse HTTPS connections safely across workers."""
@@ -25,35 +34,29 @@ def _get_session() -> requests.Session:
 
 
 def _norm_text(text: str) -> str:
-    """Normalizes Turkish/English casing safely (handles dotted/dotless İ/I/ı)."""
+    """Normalizes Turkish/English casing and diacritics consistently."""
     return re.sub(
         r"\s+",
         " ",
-        text.strip()
-        .replace("İ", "i")
-        .replace("I", "i")
-        .replace("ı", "i")
-        .lower()
-        .replace("\u0307", ""),
+        text.strip().translate(_TR_TRANS).lower().replace("\u0307", ""),
     )
 
 
 def _strip_allergy_noise(text_norm: str) -> str:
     """Strips filler phrases like 'allergy', 'alerjisi', 'allergic to' from an allergy string."""
     cleaned = re.sub(
-        r"\b(allergic to|allergy|allergic|intolerance|sensitivity|alerjim var|alerjisi|alerjim|alerji|duyarlılığı|duyarliligi|duyarlılık|duyarlilik)\b",
+        r"\b(allergic to|allergy|allergic|intolerance|sensitivity|alerjim var|alerjisi|alerjim|alerji|duyarliligi|duyarlilik)\b",
         " ",
         text_norm,
     )
-    cleaned = re.sub(r"[^a-z0-9çğıöşü\s-]", " ", cleaned)
+    cleaned = re.sub(r"[^a-z0-9\s-]", " ", cleaned)
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
 # Maps common TR/EN chronic condition inputs to FDA label search terms
-CONDITION_SYNONYMS: dict[str, list[str]] = {
+_RAW_CONDITION_SYNONYMS: dict[str, list[str]] = {
     "asthma": ["asthma", "bronchospasm"],
     "astım": ["asthma", "bronchospasm"],
-    "astim": ["asthma", "bronchospasm"],
     "ulcer": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
     "mide ülseri": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
     "ülser": ["ulcer", "gastrointestinal bleeding", "stomach bleeding", "gi bleeding"],
@@ -89,6 +92,9 @@ CONDITION_SYNONYMS: dict[str, list[str]] = {
     "epilepsy": ["seizure", "epilepsy", "convulsion"],
     "epilepsi": ["seizure", "epilepsy", "convulsion"],
 }
+CONDITION_SYNONYMS: dict[str, list[str]] = {
+    _norm_text(k): v for k, v in _RAW_CONDITION_SYNONYMS.items()
+}
 
 # Drug class memberships for allergy cross-reactivity & FDA interaction matching
 DRUG_CLASSES: dict[str, set[str]] = {
@@ -103,7 +109,6 @@ DRUG_CLASSES: dict[str, set[str]] = {
 }
 
 # Only clinically cross-reactive classes trigger class-based allergy warnings
-# (e.g., Aspirin allergy -> NSAID cross-reactivity with Ibuprofen, NOT Clopidogrel)
 CROSS_REACTIVE_ALLERGY_CLASSES: set[str] = {
     "nsaid",
     "penicillin",
@@ -112,7 +117,7 @@ CROSS_REACTIVE_ALLERGY_CLASSES: set[str] = {
     "fluoroquinolone",
 }
 
-ALLERGY_CLASS_ALIASES: dict[str, str] = {
+_RAW_ALLERGY_CLASS_ALIASES: dict[str, str] = {
     "penisilin": "penicillin",
     "penicillin": "penicillin",
     "amoksisilin": "penicillin",
@@ -124,7 +129,6 @@ ALLERGY_CLASS_ALIASES: dict[str, str] = {
     "nsaids": "nsaid",
     "nonsteroidal": "nsaid",
     "ağrı kesici": "nsaid",
-    "agri kesici": "nsaid",
     "asetilsalisilik": "nsaid",
     "acetylsalicylic": "nsaid",
     "nurofen": "nsaid",
@@ -150,6 +154,9 @@ ALLERGY_CLASS_ALIASES: dict[str, str] = {
     "kinolon": "fluoroquinolone",
     "fluoroquinolone": "fluoroquinolone",
     "cipro": "fluoroquinolone",
+}
+ALLERGY_CLASS_ALIASES: dict[str, str] = {
+    _norm_text(k): v for k, v in _RAW_ALLERGY_CLASS_ALIASES.items()
 }
 
 CLASS_INTERACTION_KEYWORDS: dict[str, list[str]] = {
@@ -290,10 +297,45 @@ def _get_drug_classes(ingredient: str) -> set[str]:
     return {cls for cls, members in DRUG_CLASSES.items() if low in members}
 
 
-def _extract_allergy_classes(allergy_norm: str) -> set[str]:
+def _resolve_allergy_ingredients(allergy_raw: str, allergy_core: str) -> set[str]:
     """
-    Infers cross-reactive drug classes from an allergy phrase such as
-    'Aspirin', 'penicillin allergy', 'Penisilin alerjisi', or 'NSAID allergy'.
+    Resolves an allergy string (e.g., 'Parol', 'Paracetamol', 'Parol alerjisi')
+    into canonical active ingredient(s) using exact DB/brand/alias lookup only
+    (fuzzy matches are ignored to avoid false positives on food/pollen allergies).
+    """
+    try:
+        from backend.db_helper import resolve_drug_details
+    except ImportError:
+        try:
+            from db_helper import resolve_drug_details
+        except ImportError:
+            return set()
+
+    resolved: set[str] = set()
+    candidates = [
+        c for c in dict.fromkeys([allergy_raw.strip(), allergy_core.strip()])
+        if len(c) >= 3
+    ]
+    for cand in candidates:
+        try:
+            details = resolve_drug_details(cand)
+        except Exception:
+            continue
+        if details.get("found") and not details.get("typo_corrected"):
+            for ing in details.get("ingredients", []):
+                norm_ing = _norm_text(ing)
+                if norm_ing:
+                    resolved.add(norm_ing)
+            primary = details.get("resolved_ingredient")
+            if primary:
+                resolved.add(_norm_text(primary))
+    return resolved
+
+
+def _extract_allergy_classes(allergy_norm: str, resolved_ingredients: set[str]) -> set[str]:
+    """
+    Infers cross-reactive drug classes from an allergy phrase or its resolved
+    active ingredient(s) (e.g., 'Aspirin', 'penicillin allergy', 'ağrı kesici').
     """
     matched_classes: set[str] = set()
 
@@ -306,6 +348,9 @@ def _extract_allergy_classes(allergy_norm: str) -> set[str]:
             if re.search(rf"\b{re.escape(member)}\b", allergy_norm):
                 matched_classes.add(cls)
                 break
+
+    for r_ing in resolved_ingredients:
+        matched_classes |= (_get_drug_classes(r_ing) & CROSS_REACTIVE_ALLERGY_CLASSES)
 
     return matched_classes
 
@@ -331,6 +376,15 @@ def check_drug_safety_before_taking(
     clean_conditions = [c.strip() for c in chronic_conditions if c and c.strip()]
     unique_ingredients = list(dict.fromkeys(ing.strip() for ing in candidate_ingredients if ing and ing.strip()))
 
+    # Pre-resolve user allergies once (supports TR brands/aliases like Parol & Paracetamol)
+    parsed_allergies = []
+    for allergy in clean_allergies:
+        al_norm = _norm_text(allergy)
+        al_core = _strip_allergy_noise(al_norm)
+        al_resolved = _resolve_allergy_ingredients(allergy, al_core)
+        al_classes = _extract_allergy_classes(al_norm, al_resolved)
+        parsed_allergies.append((allergy, al_norm, al_core, al_resolved, al_classes))
+
     # Fetch FDA labels concurrently when checking multi-ingredient combination drugs
     labels_by_ing: dict[str, dict | None] = {}
     if len(unique_ingredients) == 1:
@@ -350,13 +404,11 @@ def check_drug_safety_before_taking(
         ing_classes = _get_drug_classes(ing_lower)
         ing_cross_classes = ing_classes & CROSS_REACTIVE_ALLERGY_CLASSES
 
-        # 1. Allergy check (direct match + phrase normalization + drug-class cross-reactivity)
-        for allergy in clean_allergies:
-            al_norm = _norm_text(allergy)
-            al_core = _strip_allergy_noise(al_norm)
-
+        # 1. Allergy check (direct text + resolved brand/alias ingredient + class cross-reactivity)
+        for allergy, al_norm, al_core, al_resolved, al_classes in parsed_allergies:
             direct_match = (
-                bool(re.search(rf"\b{re.escape(ing_lower)}\b", al_norm))
+                ing_lower in al_resolved
+                or bool(re.search(rf"\b{re.escape(ing_lower)}\b", al_norm))
                 or (len(al_core) >= 3 and (al_core == ing_lower or al_core in ing_lower))
             )
 
@@ -365,13 +417,12 @@ def check_drug_safety_before_taking(
                     "severity": "high",
                     "ingredient": ingredient,
                     "allergy": allergy,
-                    "message": f"Your profile lists an allergy ('{allergy}') that directly matches '{ingredient}'.",
+                    "message": f"Your profile lists an allergy ('{allergy}') that matches active ingredient '{ingredient}'.",
                     "source": "Profile Safety Rule",
                 })
                 continue
 
-            allergy_classes = _extract_allergy_classes(al_norm)
-            shared_classes = allergy_classes & ing_cross_classes
+            shared_classes = al_classes & ing_cross_classes
             if shared_classes:
                 cls_label = ", ".join(sorted(c.upper() for c in shared_classes))
                 allergy_warnings.append({

@@ -320,3 +320,67 @@ def test_pre_check_drug_nsaid_cross_reactivity_and_allergy_phrases():
 
     assert res_safe.status_code == 200
     assert res_safe.json()["risk_level"] == "low"
+def test_pre_check_drug_brand_allergy_and_turkish_painkiller():
+    clean_label = {
+        "found": True,
+        "boxed_warning": "",
+        "contraindications": "",
+        "warnings": "",
+        "drug_interactions": "",
+    }
+    with patch("backend.openfda_helper.get_drug_label_safety", return_value=clean_label):
+        # 1. Parol allergy + Parol -> high
+        res_parol = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Parol",
+                "current_medicines": [],
+                "allergies": ["Parol"],
+                "chronic_conditions": [],
+            },
+        )
+        # 2. Paracetamol allergy + Parol -> high
+        res_para = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Parol",
+                "current_medicines": [],
+                "allergies": ["Paracetamol"],
+                "chronic_conditions": [],
+            },
+        )
+        # 3. Turkish "ağrı kesici" allergy + Nurofen -> high
+        res_tr_nsaid = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Nurofen",
+                "current_medicines": [],
+                "allergies": ["ağrı kesici"],
+                "chronic_conditions": [],
+            },
+        )
+        # 4. Non-drug allergy (pollen) + Parol -> low (no false positive)
+        res_pollen = client.post(
+            "/pre-check-drug",
+            json={
+                "candidate_drug": "Parol",
+                "current_medicines": [],
+                "allergies": ["pollen"],
+                "chronic_conditions": [],
+            },
+        )
+
+    assert res_parol.status_code == 200
+    assert res_parol.json()["risk_level"] == "high"
+    assert len(res_parol.json()["allergy_warnings"]) == 1
+
+    assert res_para.status_code == 200
+    assert res_para.json()["risk_level"] == "high"
+    assert len(res_para.json()["allergy_warnings"]) == 1
+
+    assert res_tr_nsaid.status_code == 200
+    assert res_tr_nsaid.json()["risk_level"] == "high"
+    assert len(res_tr_nsaid.json()["allergy_warnings"]) == 1
+
+    assert res_pollen.status_code == 200
+    assert res_pollen.json()["risk_level"] == "low"
